@@ -565,7 +565,7 @@ impl Store {
             while let Some(message) = messages.next().await {
                 let done = matches!(message, Message::Done(_));
                 let applied = this.update(cx, |s, cx| {
-                    s.apply_message(message, started, &rows, cx);
+                    s.apply_message(message, started, cx);
                     cx.notify();
                 });
                 if done || applied.is_err() {
@@ -576,7 +576,7 @@ impl Store {
         .detach();
     }
 
-    fn apply_message(&mut self, message: Message, started: Instant, rows: &[String], cx: &mut Context<Self>) {
+    fn apply_message(&mut self, message: Message, started: Instant, cx: &mut Context<Self>) {
         match message {
             Message::Line(line) => {
                 if let Some((rows, text)) = self.pending_on_start.take() {
@@ -610,14 +610,11 @@ impl Store {
             Message::Pending(left) => self.write_unfinished(&left),
             Message::Done(outcome) => {
                 self.clear_unfinished();
-                if let Some((late, _)) = self.pending_on_start.take() {
-                    for row in late {
-                        self.pending.remove(&row);
-                    }
-                }
-                for row in rows {
-                    self.pending.remove(row);
-                }
+                // Every row's "Removing…", "Starting…"… is this operation's - one runs at a time - so all go, also
+                // the ones its first line put up from `pending_on_start` (left behind, they stuck on the row until
+                // the app restarted: a Remove answered No, cancelled or failed, a project imported again by name).
+                self.pending_on_start = None;
+                self.pending.clear();
                 self.controls = None;
                 self.undoing = false;
                 if let Some(prompt) = self.prompt.take() {
