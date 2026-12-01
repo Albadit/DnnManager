@@ -190,7 +190,8 @@ impl TerminalPanelView {
         let in_project = directory.is_some();
         let mut directory = directory.unwrap_or_else(|| self.working_directory.clone());
         if !Path::new(&directory).is_dir() {
-            directory = std::env::var("USERPROFILE").unwrap_or_default();
+            // The home folder: USERPROFILE on Windows, HOME on macOS and Linux.
+            directory = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default();
         }
 
         // "PowerShell", "PowerShell (2)"… - or the folder's name for a terminal opened on a project; "Administrator: …"

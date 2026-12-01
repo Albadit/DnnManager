@@ -1572,7 +1572,12 @@ impl Render for SetupPage {
         let exists = valid && self.lookups.project_exists(&name);
         let elsewhere =
             if valid && !exists { site_serving_another_folder(self.sites.as_deref(), &name, &folder) } else { None };
-        let name_error = name_error(&name, exists, elsewhere.as_deref()).unwrap_or_default();
+        // Not while the page is locked: the running create or import has just made this very project, so "already
+        // exists" would only alarm - the page opens again, and checks again, when it is done.
+        let name_error = match self.locked {
+            Some(_) => String::new(),
+            None => name_error(&name, exists, elsewhere.as_deref()).unwrap_or_default(),
+        };
 
         // IIS.
         let host = self.text(Field::HostName, cx);
