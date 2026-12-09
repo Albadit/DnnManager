@@ -24,22 +24,87 @@ pub fn start_unelevated(exe: &Path, arguments: &[&str], working_directory: Optio
     let exe = exe.display().to_string();
     let arguments = arguments.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ");
     let directory = working_directory.map(|d| d.display().to_string()).unwrap_or_default();
-    crate::win::on_com_thread(COINIT_APARTMENTTHREADED, move || {
+    let (e, a, d) = (exe.clone(), arguments.clone(), directory.clone());
+    let through_shell = crate::win::on_com_thread(COINIT_APARTMENTTHREADED, move || {
         let Some(shell) = desktop_shell() else { return false };
         // SAFETY: COM calls on this thread's apartment with values that outlive them.
         unsafe {
             shell
                 .ShellExecute(
-                    &BSTR::from(exe.as_str()),
-                    &VARIANT::from(arguments.as_str()),
-                    &VARIANT::from(directory.as_str()),
+                    &BSTR::from(e.as_str()),
+                    &VARIANT::from(a.as_str()),
+                    &VARIANT::from(d.as_str()),
                     &VARIANT::from("open"),
                     &VARIANT::from(1i32), // SW_SHOWNORMAL
                 )
                 .is_ok()
         }
     })
-    .unwrap_or(false)
+    .unwrap_or(false);
+    // Some Explorers don't hand out the desktop's shell view: started with Explorer's own (unelevated) token instead.
+    through_shell || with_shell_token(&exe, &arguments, &directory)
+}
+
+/// Starts `exe` with the token of the desktop's shell process (Explorer, as the signed-in user, not elevated). Needs the
+/// impersonate privilege an elevated DNN Manager has; false without it or without a shell window.
+fn with_shell_token(exe: &str, arguments: &str, directory: &str) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{
+        DuplicateTokenEx, SecurityImpersonation, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID, TOKEN_ASSIGN_PRIMARY,
+        TOKEN_DUPLICATE, TOKEN_QUERY, TokenPrimary,
+    };
+    use windows::Win32::System::Threading::{
+        CreateProcessWithTokenW, LOGON_WITH_PROFILE, OpenProcess, OpenProcessToken, PROCESS_CREATION_FLAGS,
+        PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    use windows::core::{HSTRING, PCWSTR, PWSTR};
+
+    // SAFETY: plain Win32 calls; every handle opened here is closed before returning.
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetShellWindow(), Some(&mut pid));
+        if pid == 0 {
+            return false;
+        }
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
+        let mut token = HANDLE::default();
+        let opened = OpenProcessToken(process, TOKEN_DUPLICATE, &mut token).is_ok();
+        let _ = CloseHandle(process);
+        if !opened {
+            return false;
+        }
+        let mut primary = HANDLE::default();
+        let access = TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID;
+        let duplicated = DuplicateTokenEx(token, access, None, SecurityImpersonation, TokenPrimary, &mut primary).is_ok();
+        let _ = CloseHandle(token);
+        if !duplicated {
+            return false;
+        }
+        let mut command_line: Vec<u16> =
+            format!("{} {arguments}", quote(exe)).encode_utf16().chain(std::iter::once(0)).collect();
+        let startup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+        let mut info = PROCESS_INFORMATION::default();
+        let (exe, directory) = (HSTRING::from(exe), HSTRING::from(directory));
+        let started = CreateProcessWithTokenW(
+            primary,
+            LOGON_WITH_PROFILE,
+            &exe,
+            Some(PWSTR(command_line.as_mut_ptr())),
+            PROCESS_CREATION_FLAGS(0),
+            None,
+            if directory.is_empty() { PCWSTR::null() } else { PCWSTR(directory.as_ptr()) },
+            &startup,
+            &mut info,
+        )
+        .is_ok();
+        let _ = CloseHandle(primary);
+        if started {
+            let _ = CloseHandle(info.hThread);
+            let _ = CloseHandle(info.hProcess);
+        }
+        started
+    }
 }
 
 /// The desktop's Shell.Application (IShellDispatch2), from the shell window of the desktop - Explorer's.

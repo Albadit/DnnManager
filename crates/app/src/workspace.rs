@@ -2800,6 +2800,8 @@ impl Workspace {
             .id("output-lines")
             .track_focus(&self.output_text_focus)
             .flex_1()
+            // `min_w_0`: a long line wraps instead of widening the column past the window.
+            .min_w_0()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.output_scroll)
@@ -3116,11 +3118,7 @@ impl Workspace {
                     )
                     .child(div().child(disk)),
             )
-            .child(div().pad(px(0.0), px(10.0)).text_color(c.text_muted).child(concat!(
-                "v",
-                env!("CARGO_PKG_VERSION"),
-                " (GPUI)"
-            )))
+            .child(div().pad(px(0.0), px(10.0)).text_color(c.text_muted).child(concat!("v", env!("CARGO_PKG_VERSION"))))
     }
 
     /// The toasts, bottom right of what holds them (the page; the window while the panel is maximized): the running

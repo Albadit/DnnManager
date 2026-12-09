@@ -130,13 +130,27 @@ pub fn export(
     ];
     reporter.info(&format!("Exporting [{}] from {server} (BACPAC)", source.database));
     reporter.info("This can take several minutes for a large database…");
-    let r = match run_sqlpackage(&exe, &args, cancel) {
+    let mut r = match run_sqlpackage(&exe, &args, cancel) {
         Ok(r) => r,
         Err(cancelled) => {
             let _ = std::fs::remove_file(bacpac_path);
             return Err(cancelled);
         }
     };
+    // SqlPackage's own model check rejects views and computed columns it can't resolve (2sxc's old EAV views) that SQL
+    // Server itself accepts: exported once more without that check.
+    if !r.success() && unresolved_reference(&format!("{}{}", r.stderr, r.stdout)) {
+        reporter.info("SqlPackage couldn't check some views or computed columns - exporting again without that check…");
+        let mut again = args.clone();
+        again.push("/p:VerifyExtraction=False".to_string());
+        r = match run_sqlpackage(&exe, &again, cancel) {
+            Ok(r) => r,
+            Err(cancelled) => {
+                let _ = std::fs::remove_file(bacpac_path);
+                return Err(cancelled);
+            }
+        };
+    }
     if !r.success() {
         let (err, out) = (hide(&r.stderr, &source.password), hide(&r.stdout, &source.password));
         // A partial or zero-byte .bacpac isn't left for a later import to pick.
@@ -263,6 +277,12 @@ pub fn hide(text: &str, password: &str) -> String {
     if password.is_empty() { text.to_string() } else { text.replace(password, "********") }
 }
 
+/// SQL71501 on an object's reference to another (not a user's to a login, which the export can't do without).
+fn unresolved_reference(output: &str) -> bool {
+    let lower = output.to_lowercase();
+    output.contains("SQL71501") && lower.contains("unresolved reference to an object") && !lower.contains("reference to login")
+}
+
 /// What to do when SqlPackage met a user whose login the exporting one can't see (SQL71501).
 fn unseen_login_hint(output: &str, user: &str) -> String {
     if output.contains("SQL71501") && output.to_lowercase().contains("reference to login") {
@@ -329,6 +349,15 @@ mod tests {
         let output = "Error SQL71501: User: [web] has an unresolved reference to Login [web].";
         assert!(unseen_login_hint(output, "").contains("your Windows account can't see"));
         assert_eq!(unseen_login_hint("other", "sa"), "");
+    }
+
+    #[test]
+    fn an_unresolved_view_reference_is_exported_again_but_a_missing_login_is_not() {
+        let view = "Error SQL71501: Error validating element [dbo].[News]: View: [dbo].[News] contains an unresolved \
+                    reference to an object. Either the object does not exist or the reference is ambiguous";
+        assert!(unresolved_reference(view));
+        assert!(!unresolved_reference("Error SQL71501: User: [web] has an unresolved reference to Login [web]."));
+        assert!(!unresolved_reference("Error SQL72014: something else"));
     }
 
     #[test]
