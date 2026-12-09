@@ -2800,6 +2800,8 @@ impl Workspace {
             .id("output-lines")
             .track_focus(&self.output_text_focus)
             .flex_1()
+            // `min_w_0`: a long line wraps instead of widening the column past the window.
+            .min_w_0()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.output_scroll)
