@@ -35,7 +35,8 @@ flowchart LR
 
 The version isn't kept in the repository: the tag is the version. The workflow writes it into `Cargo.toml`,
 `Cargo.lock` and `Packager.toml` before building (`scripts/set-version.py`; `Packager.toml` gets the plain X.Y.Z, as an
-MSI's version is numbers only). The `1.8.7` in `Cargo.toml` is only what a local build says.
+MSI's version is numbers only). The version in `Cargo.toml` (the next release's) is only what a local build says: move
+it on with `python scripts/set-version.py X.Y.Z` after a release.
 
 ## What the workflow does
 
