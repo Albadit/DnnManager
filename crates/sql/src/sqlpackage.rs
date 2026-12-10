@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use dnnm_application::operation::{CancelToken, Reporter};
 
-use crate::client::{Conn, block_on};
+use crate::client::{Conn, block_on, values};
 use crate::connection_strings::for_server;
 use crate::model::SiteSqlConnection;
 use crate::programs::{self, Resolved, Run};
@@ -150,6 +150,22 @@ pub fn export(
                 return Err(cancelled);
             }
         };
+        // Unchecked, the .bacpac may hold a view on a table that is gone, which no server will create: left out.
+        if r.success() {
+            let broken = broken_views(source, cancel)?;
+            if !broken.is_empty() {
+                if let Err(e) = leave_out_views(bacpac_path, &broken.iter().map(|(v, _)| v.clone()).collect::<Vec<_>>()) {
+                    let _ = std::fs::remove_file(bacpac_path);
+                    return Err(format!("The views that don't work couldn't be left out of the BACPAC: {e}"));
+                }
+                for (view, error) in &broken {
+                    reporter.warn(&format!(
+                        "Left out view {view}: it doesn't work in the site's database either ({error}). Drop or fix it \
+                         there when the site doesn't need it."
+                    ));
+                }
+            }
+        }
     }
     if !r.success() {
         let (err, out) = (hide(&r.stderr, &source.password), hide(&r.stdout, &source.password));
@@ -204,7 +220,8 @@ pub fn import(
     }
     if !r.success() {
         let (err, out) = (hide(&r.stderr, sa_password), hide(&r.stdout, sa_password));
-        return Err(format!("BACPAC import failed: {}", import_error(&err, &out)));
+        let message = import_error(&err, &out);
+        return Err(format!("BACPAC import failed: {message}{}", missing_object_hint(&message)));
     }
     reporter.success("BACPAC imported.");
     Ok(())
@@ -272,9 +289,146 @@ pub fn import_error(err: &str, out: &str) -> String {
     }
 }
 
+/// What to do about SQL Server's Msg 208 in a view or procedure: it names a table the database no longer has (2sxc's
+/// old ToSIC_EAV tables), so the object is broken in the source too and no server will create it.
+fn missing_object_hint(message: &str) -> String {
+    let after = |key: &str| message.split_once(key).map(|(_, rest)| rest.trim_start());
+    let (Some(procedure), Some(name)) = (after("Procedure "), after("Invalid object name '")) else { return String::new() };
+    if !message.starts_with("Msg 208") {
+        return String::new();
+    }
+    let object = procedure.split([',', ' ']).next().unwrap_or_default();
+    let table = name.split('\'').next().unwrap_or_default();
+    format!(
+        " {object} uses {table}, which isn't in the database any more - it fails on the site too. Drop {object} (or \
+         fix it) in the site's database, then export again."
+    )
+}
+
 /// `text` with `password` blanked out - for what goes into a message.
 pub fn hide(text: &str, password: &str) -> String {
     if password.is_empty() { text.to_string() } else { text.replace(password, "********") }
+}
+
+/// The views of `source` SQL Server can't compile - they name a table or column that isn't there (Msg 208, 207, 4413)
+/// - as `[schema].[view]` with the server's message. Read only: each is selected with TOP (0).
+fn broken_views(source: &SiteSqlConnection, cancel: &CancelToken) -> Result<Vec<(String, String)>, String> {
+    let settings = for_server(&source.server, Some(&source.database), &source.user, Some(&source.password), 30);
+    block_on(Some(cancel), async move {
+        let mut conn = Conn::open(&settings).await?;
+        let rows = conn
+            .rows("SELECT QUOTENAME(SCHEMA_NAME(schema_id)) + '.' + QUOTENAME(name) FROM sys.views WHERE is_ms_shipped = 0", &[])
+            .await?;
+        let mut broken = Vec::new();
+        for view in rows.iter().filter_map(|r| values(r).into_iter().next()?.as_text().map(str::to_string)) {
+            // The name is QUOTENAME's, so it can't break out of the statement.
+            if let Err(e) = conn.rows(&format!("SELECT TOP (0) * FROM {view}"), &[]).await
+                && matches!(e.number, Some(207 | 208 | 4413))
+            {
+                broken.push((view, e.first_line()));
+            }
+        }
+        Ok(broken)
+    })
+    .map_err(|e| e.message)
+}
+
+/// Rewrites the .bacpac at `path` without the views `views` (`[schema].[view]`): their elements taken out of model.xml
+/// and its SHA-256 in Origin.xml made to match, which SqlPackage checks on import. Other entries are copied unchanged.
+fn leave_out_views(path: &Path, views: &[String]) -> Result<(), String> {
+    use std::io::{Read, Write};
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let mut read = |name: &str| -> Result<String, String> {
+        let mut text = String::new();
+        archive.by_name(name).map_err(|e| format!("{name}: {e}"))?.read_to_string(&mut text).map_err(|e| e.to_string())?;
+        Ok(text)
+    };
+    let model = without_views(&read("model.xml")?, views);
+    let origin = with_model_checksum(&read("Origin.xml")?, &model)?;
+
+    let temp = path.with_extension("bacpac.tmp");
+    let result = (|| -> Result<(), String> {
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&temp).map_err(|e| e.to_string())?);
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for i in 0..archive.len() {
+            let entry = archive.by_index_raw(i).map_err(|e| e.to_string())?;
+            let name = entry.name().map_err(|e| e.to_string())?.to_string();
+            match name.as_str() {
+                "model.xml" | "Origin.xml" => {
+                    let text = if name == "model.xml" { &model } else { &origin };
+                    drop(entry);
+                    writer.start_file(name, options).map_err(|e| e.to_string())?;
+                    writer.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+                }
+                _ => writer.raw_copy_file(entry).map_err(|e| e.to_string())?,
+            }
+        }
+        writer.finish().map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    drop(archive);
+    match result.and_then(|()| std::fs::rename(&temp, path).map_err(|e| e.to_string())) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = std::fs::remove_file(&temp);
+            Err(e)
+        }
+    }
+}
+
+/// `model` without the top-level `<Element Type="SqlView" Name="…">` of each view in `views`, nested elements and all.
+fn without_views(model: &str, views: &[String]) -> String {
+    let mut text = model.to_string();
+    for view in views {
+        let open = format!("<Element Type=\"SqlView\" Name=\"{view}\">");
+        let Some(start) = text.find(&open) else { continue };
+        let Some(end) = element_end(&text, start) else { continue };
+        // The line it stood on goes too: from the indentation before it to the line break after it.
+        let line_start = text[..start].rfind('\n').map_or(start, |i| i + 1);
+        let line_end = text[end..].find('\n').map_or(end, |i| end + i + 1);
+        let (from, to) = if text[line_start..start].trim().is_empty() { (line_start, line_end) } else { (start, end) };
+        text.replace_range(from..to, "");
+    }
+    text
+}
+
+/// Where the element opened at `start` ends (after its `</Element>`), counting nested elements and skipping CDATA (a
+/// view's SQL).
+fn element_end(text: &str, start: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut i = start;
+    while i < text.len() {
+        let rest = &text[i..];
+        if rest.starts_with("<![CDATA[") {
+            i += rest.find("]]>")? + 3;
+        } else if rest.starts_with("</Element>") {
+            depth -= 1;
+            i += "</Element>".len();
+            if depth == 0 {
+                return Some(i);
+            }
+        } else if rest.starts_with("<Element") {
+            let close = rest.find('>')?;
+            if !rest[..close].ends_with('/') {
+                depth += 1;
+            }
+            i += close + 1;
+        } else {
+            i += rest[1..].find('<').map_or(rest.len(), |n| n + 1);
+        }
+    }
+    None
+}
+
+/// `origin` (Origin.xml) with model.xml's checksum set to `model`'s SHA-256, in upper-case hex as SqlPackage writes it.
+fn with_model_checksum(origin: &str, model: &str) -> Result<String, String> {
+    use sha2::Digest;
+    let tag = "<Checksum Uri=\"/model.xml\">";
+    let start = origin.find(tag).ok_or("Origin.xml has no checksum of model.xml")? + tag.len();
+    let end = start + origin[start..].find('<').ok_or("Origin.xml's checksum isn't closed")?;
+    let hash: String = sha2::Sha256::digest(model.as_bytes()).iter().map(|b| format!("{b:02X}")).collect();
+    Ok(format!("{}{hash}{}", &origin[..start], &origin[end..]))
 }
 
 /// SQL71501 on an object's reference to another (not a user's to a login, which the export can't do without).
@@ -358,6 +512,45 @@ mod tests {
         assert!(unresolved_reference(view));
         assert!(!unresolved_reference("Error SQL71501: User: [web] has an unresolved reference to Login [web]."));
         assert!(!unresolved_reference("Error SQL72014: something else"));
+    }
+
+    #[test]
+    fn a_broken_view_is_taken_out_of_the_model_with_what_it_holds() {
+        let model = "<Model>\r\n\t\t<Element Type=\"SqlTable\" Name=\"[dbo].[A]\" />\r\n\
+            \t\t<Element Type=\"SqlView\" Name=\"[dbo].[News]\">\r\n\
+            \t\t\t<Property Name=\"QueryScript\"><Value><![CDATA[SELECT '</Element>' FROM x]]></Value></Property>\r\n\
+            \t\t\t<Element Type=\"SqlComputedColumn\" Name=\"[dbo].[News].[Id]\">\r\n\
+            \t\t\t\t<Element Type=\"SqlComputedColumn\" Name=\"[dbo].[News].[CTE1].[Id]\" />\r\n\
+            \t\t\t</Element>\r\n\
+            \t\t</Element>\r\n\
+            \t\t<Element Type=\"SqlView\" Name=\"[dbo].[Kept]\">\r\n\t\t</Element>\r\n</Model>";
+        assert_eq!(
+            without_views(model, &["[dbo].[News]".into(), "[dbo].[Missing]".into()]),
+            "<Model>\r\n\t\t<Element Type=\"SqlTable\" Name=\"[dbo].[A]\" />\r\n\
+             \t\t<Element Type=\"SqlView\" Name=\"[dbo].[Kept]\">\r\n\t\t</Element>\r\n</Model>"
+        );
+    }
+
+    #[test]
+    fn the_models_checksum_is_its_sha256_in_upper_case() {
+        let origin = "<Checksums>\r\n<Checksum Uri=\"/model.xml\">00</Checksum>\r\n</Checksums>";
+        assert_eq!(
+            with_model_checksum(origin, "abc").unwrap(),
+            "<Checksums>\r\n<Checksum Uri=\"/model.xml\">\
+             BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD</Checksum>\r\n</Checksums>"
+        );
+        assert!(with_model_checksum("<Origin />", "abc").is_err());
+    }
+
+    #[test]
+    fn a_view_on_a_table_that_is_gone_says_to_drop_it() {
+        let message = "Msg 208, Level 16, State 1, Procedure BondNedPhoTwoSxcNews, Line 11 Invalid object name 'dbo.ToSIC_EAV_Values'.";
+        assert_eq!(
+            missing_object_hint(message),
+            " BondNedPhoTwoSxcNews uses dbo.ToSIC_EAV_Values, which isn't in the database any more - it fails on the site \
+             too. Drop BondNedPhoTwoSxcNews (or fix it) in the site's database, then export again."
+        );
+        assert_eq!(missing_object_hint("Msg 1801, Level 16, State 3, Line 1 Database 'shop' already exists."), "");
     }
 
     #[test]

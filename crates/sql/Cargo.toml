@@ -18,6 +18,7 @@ md-5 = "0.11"
 hmac = "0.13"
 base64 = "0.23"
 getrandom = "0.4"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # On Windows: TDS over TCP and named pipes; Windows authentication through SSPI; TLS through Windows' own (schannel),
 # so "a certificate Windows trusts" means what it means for SqlClient.
