@@ -586,6 +586,12 @@ impl TroubleshootPage {
         cx.notify();
     }
 
+    /// The user said yes to Clean up data: the button says "Cleaning…" until [`Self::cleaned_up`].
+    pub fn start_cleaning(&mut self, cx: &mut Context<Self>) {
+        self.cleaning = true;
+        cx.notify();
+    }
+
     /// The app ran Clean up data: say what it freed and measure again.
     pub fn cleaned_up(&mut self, results: &[CleanupResult], cx: &mut Context<Self>) -> (Notice, String) {
         self.cleaning = false;
@@ -747,7 +753,12 @@ impl Render for TroubleshootPage {
                                                 "clean-up",
                                                 "Clean up data",
                                                 Explain::Warning(r"The data selected below is removed from Documents\DnnManager."),
-                                                ("Clean up data", "Delete what is ticked below, to free disk space", ButtonKind::Secondary, can_clean),
+                                                (
+                                                    if self.cleaning { "Cleaning…" } else { "Clean up data" },
+                                                    "Delete what is ticked below, to free disk space",
+                                                    ButtonKind::Secondary,
+                                                    can_clean,
+                                                ),
                                                 TroubleshootEvent::CleanUp { question, kinds },
                                                 cx,
                                             ))

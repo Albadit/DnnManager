@@ -344,6 +344,7 @@ impl Workspace {
                     if choice != Some(0) {
                         return;
                     }
+                    page.update(cx, |p, cx| p.start_cleaning(cx));
                     let cleaner = AppDataCleaner::for_current_user();
                     let page = page.downgrade();
                     cx.spawn_in(window, async move |ws, cx| {
