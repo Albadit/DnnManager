@@ -21,7 +21,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::classify::{compare, worth_verifying};
-use super::model::{Change, Entry, Environment, FileMeta, HistoryLine, PLAIN_FTP_ACCEPTED, Protocol, SyncRecord, TLS_CHECKED};
+use super::model::{
+    Change, Entry, Environment, FileMeta, HistoryLine, PLAIN_FTP_ACCEPTED, Protocol, SyncRecord, TLS_CHECKED,
+};
 use super::paths::{IgnoreRules, project_path, remote_path};
 use crate::operation::{CANCELLED, CancelToken, Operation};
 
@@ -86,8 +88,13 @@ pub trait Remote: Send + Sync {
 /// The project's folder.
 pub trait LocalFiles: Send + Sync {
     /// Every file under `folder` (a project path, "" for all) that `ignore` doesn't match: its project path and facts.
-    fn scan(&self, root: &Path, folder: &str, ignore: &IgnoreRules, cancel: &CancelToken)
-    -> Result<Vec<(String, FileMeta)>, String>;
+    fn scan(
+        &self,
+        root: &Path,
+        folder: &str,
+        ignore: &IgnoreRules,
+        cancel: &CancelToken,
+    ) -> Result<Vec<(String, FileMeta)>, String>;
     fn stat(&self, root: &Path, path: &str) -> Option<FileMeta>;
     /// Its SHA-256, in lower-case hex.
     fn hash(&self, root: &Path, path: &str) -> Result<String, String>;
@@ -209,7 +216,8 @@ pub fn scan(deps: &SyncDeps, env: &Environment, op: &mut Operation) -> Result<Sc
     let mut remote = BTreeMap::new();
     for (index, mapping) in mappings.iter().enumerate() {
         op.cancel.check()?;
-        let listed = fs.list(&mapping.remote, &op.cancel).map_err(|e| format!("Could not read {}: {e}", mapping.remote))?;
+        let listed =
+            fs.list(&mapping.remote, &op.cancel).map_err(|e| format!("Could not read {}: {e}", mapping.remote))?;
         for (relative, meta) in listed {
             let path = project_path(mapping, &relative);
             if !ignore.matches(&path) && ours(index, &path) {
@@ -236,16 +244,18 @@ pub fn scan(deps: &SyncDeps, env: &Environment, op: &mut Operation) -> Result<Sc
 }
 
 /// The project's files the environment's mappings hold, without what is ignored.
-fn read_project(deps: &SyncDeps, env: &Environment, cancel: &CancelToken) -> Result<BTreeMap<String, FileMeta>, String> {
+fn read_project(
+    deps: &SyncDeps,
+    env: &Environment,
+    cancel: &CancelToken,
+) -> Result<BTreeMap<String, FileMeta>, String> {
     let ignore = IgnoreRules::for_environment(env);
     let mappings = env.effective_mappings();
     let mut local = BTreeMap::new();
     for (index, mapping) in mappings.iter().enumerate() {
         cancel.check()?;
         let found = deps.local.scan(&deps.project_dir, mapping.local.trim_matches('/'), &ignore, cancel)?;
-        local.extend(
-            found.into_iter().filter(|(p, _)| remote_path(&mappings, p).is_some_and(|(i, _)| i == index)),
-        );
+        local.extend(found.into_iter().filter(|(p, _)| remote_path(&mappings, p).is_some_and(|(i, _)| i == index)));
     }
     Ok(local)
 }
@@ -253,7 +263,12 @@ fn read_project(deps: &SyncDeps, env: &Environment, cancel: &CancelToken) -> Res
 /// The comparison again without the server: the project read anew, the server as the last comparison read it
 /// (`last`, its entries). For changes made here between two Refreshes - a file saved, added or deleted - without a
 /// connection; what changed on the server since shows at the next Refresh.
-pub fn reclassify_local(deps: &SyncDeps, env: &Environment, last: &[Entry], cancel: &CancelToken) -> Result<Vec<Entry>, String> {
+pub fn reclassify_local(
+    deps: &SyncDeps,
+    env: &Environment,
+    last: &[Entry],
+    cancel: &CancelToken,
+) -> Result<Vec<Entry>, String> {
     let local = read_project(deps, env, cancel)?;
     let remote: BTreeMap<String, FileMeta> =
         last.iter().filter_map(|e| e.remote.clone().map(|m| (e.path.clone(), m))).collect();
@@ -511,7 +526,8 @@ pub fn transfer(
             continue;
         };
         op.report.info(&format!("{} {} ({} of {})", item.action.name(), item.path, n + 1, todo.len()));
-        let outcome = with_retries(deps, &env, &mut fs, op, |fs, op| send_one(deps, &env, fs, item, &remote, stamp, op));
+        let outcome =
+            with_retries(deps, &env, &mut fs, op, |fs, op| send_one(deps, &env, fs, item, &remote, stamp, op));
         let line = |outcome: &str| HistoryLine {
             at: (deps.now)(),
             action: item.action.name().into(),
@@ -643,12 +659,15 @@ fn send_one(
             let hash = deps.local.hash(root, &item.path).map_err(local_error)?;
             let mut file = deps.local.open(root, &item.path).map_err(local_error)?;
             fs.upload(&mut file, remote, meta.mtime, &mut |_| {}, &cancel)?;
-            let sent = fs.stat(remote)?.ok_or_else(|| RemoteError::Other("the server doesn't show it after the upload".into()))?;
+            let sent = fs
+                .stat(remote)?
+                .ok_or_else(|| RemoteError::Other("the server doesn't show it after the upload".into()))?;
             if sent.size != meta.size {
                 return Err(RemoteError::Other(format!("the server has {} bytes of {}", sent.size, meta.size)));
             }
             deps.state.update_listing(&env.state_key(), &item.path, Some(&sent)).map_err(local_error)?;
-            let record = SyncRecord { local: meta.with_hash(hash.clone()), remote: sent.with_hash(hash), synced: (deps.now)() };
+            let record =
+                SyncRecord { local: meta.with_hash(hash.clone()), remote: sent.with_hash(hash), synced: (deps.now)() };
             deps.state.set_record(&env.state_key(), &item.path, &record).map_err(local_error)?;
         }
         Action::Download => {
@@ -671,7 +690,8 @@ fn send_one(
                 return Err(RemoteError::Other(format!("{} of {} bytes arrived", local.size, meta.size)));
             }
             let hash = deps.local.hash(root, &item.path).map_err(local_error)?;
-            let record = SyncRecord { local: local.with_hash(hash.clone()), remote: meta.with_hash(hash), synced: (deps.now)() };
+            let record =
+                SyncRecord { local: local.with_hash(hash.clone()), remote: meta.with_hash(hash), synced: (deps.now)() };
             deps.state.set_record(&env.state_key(), &item.path, &record).map_err(local_error)?;
         }
         Action::DeleteRemote => {
@@ -686,9 +706,7 @@ fn send_one(
 /// Whether a text file of the project still holds a merge's markers.
 fn still_merging(deps: &SyncDeps, path: &str) -> bool {
     let mut bytes = Vec::new();
-    deps.local
-        .open(&deps.project_dir, path)
-        .is_ok_and(|mut f| f.read_to_end(&mut bytes).is_ok())
+    deps.local.open(&deps.project_dir, path).is_ok_and(|mut f| f.read_to_end(&mut bytes).is_ok())
         && super::diff::text_of(&bytes).is_some_and(|t| super::diff::has_markers(&t))
 }
 
@@ -719,10 +737,16 @@ pub fn start_merge(deps: &SyncDeps, env: &Environment, path: &str, op: &mut Oper
         op.report.info(&format!("The project's copy is kept in {}", folder.display()));
     }
     let merged = super::diff::merge_markers(&server_text, &project_text, &env.name);
-    deps.local.write(&deps.project_dir, path, stamp, &mut |to| to.write_all(merged.as_bytes()).map_err(|e| e.to_string()))?;
+    deps.local
+        .write(&deps.project_dir, path, stamp, &mut |to| to.write_all(merged.as_bytes()).map_err(|e| e.to_string()))?;
     deps.state.add_history(
         &env.state_key(),
-        &HistoryLine { at: stamp, action: "Merge".into(), path: path.into(), outcome: "Started - markers written".into() },
+        &HistoryLine {
+            at: stamp,
+            action: "Merge".into(),
+            path: path.into(),
+            outcome: "Started - markers written".into(),
+        },
     )?;
     op.report.success(&format!(
         "{path} has both copies now, between <<<<<<< and >>>>>>> - keep what belongs, save, Refresh, then Keep mine."

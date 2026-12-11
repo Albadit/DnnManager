@@ -466,13 +466,27 @@ pub(crate) mod tests {
             self.calls.lock().unwrap().push(format!("ssl {} {on}", d.database));
             if self.fail_ssl { Err("The database has no DNN portal settings.".into()) } else { Ok(()) }
         }
-        fn portal_aliases(&self, _: &SqlLogin, _: &CancelToken) -> Result<super::super::backups::PortalAliases, String> {
+        fn portal_aliases(
+            &self,
+            _: &SqlLogin,
+            _: &CancelToken,
+        ) -> Result<super::super::backups::PortalAliases, String> {
             Ok((self.aliases.clone(), self.noted.clone()))
         }
-        fn apply_live_aliases(&self, d: &SqlLogin, plan: &[portal_aliases::Delocalized], _: &CancelToken) -> Result<(), String> {
+        fn apply_live_aliases(
+            &self,
+            d: &SqlLogin,
+            plan: &[portal_aliases::Delocalized],
+            _: &CancelToken,
+        ) -> Result<(), String> {
             let removed: Vec<String> = plan.iter().flat_map(|p| &p.remove).map(|id| id.to_string()).collect();
             let primary: Vec<String> = plan.iter().filter_map(|p| p.primary).map(|id| id.to_string()).collect();
-            self.calls.lock().unwrap().push(format!("live aliases {} -{} +{}", d.database, removed.join(","), primary.join(",")));
+            self.calls.lock().unwrap().push(format!(
+                "live aliases {} -{} +{}",
+                d.database,
+                removed.join(","),
+                primary.join(",")
+            ));
             Ok(())
         }
     }

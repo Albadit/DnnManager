@@ -110,7 +110,8 @@ impl Pattern {
             return names.iter().any(|s| glob(&self.parts[0], s));
         }
         // From the root: the path itself or a folder it is in - a folder pattern only a folder.
-        (1..=segments.len()).any(|end| (!self.folder || end < segments.len()) && parts_match(&self.parts, &segments[..end]))
+        (1..=segments.len())
+            .any(|end| (!self.folder || end < segments.len()) && parts_match(&self.parts, &segments[..end]))
     }
 }
 
@@ -228,7 +229,9 @@ mod tests {
         ] {
             assert!(rules.matches(path), "{path}");
         }
-        for path in ["web.config", "Portals/0/skin.css", "bin/DotNetNuke.dll", "DesktopModules/Shop/View.ascx", "Logs.aspx"] {
+        for path in
+            ["web.config", "Portals/0/skin.css", "bin/DotNetNuke.dll", "DesktopModules/Shop/View.ascx", "Logs.aspx"]
+        {
             assert!(!rules.matches(path), "{path}");
         }
     }
@@ -262,7 +265,9 @@ mod tests {
         env.kind = EnvironmentKind::Test;
         assert!(IgnoreRules::protected(&env).matches("web.config"), "on every server, whatever its kind");
         env.protected = vec!["robots.txt".into()];
-        assert!(IgnoreRules::protected(&env).matches("robots.txt") && IgnoreRules::protected(&env).matches("web.config"));
+        assert!(
+            IgnoreRules::protected(&env).matches("robots.txt") && IgnoreRules::protected(&env).matches("web.config")
+        );
     }
 
     #[test]

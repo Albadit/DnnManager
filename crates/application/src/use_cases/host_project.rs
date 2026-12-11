@@ -603,8 +603,21 @@ mod tests {
         };
         let (outcome, lines) = host(&world, &req, &Answer::yes());
         assert_eq!(outcome, Outcome::Finished, "{lines:#?}");
-        assert!(lines.contains(&"ok Portal 1: PortalAlias set to flip.shop.dnndev.me - flip.example.nl kept for the live site.".to_string()), "{lines:#?}");
-        assert!(world.iis.calls.lock().unwrap().contains(&"bindings shop.dnndev.me:80,flip.shop.dnndev.me:80,sngv.shop.dnndev.me:80 shop".to_string()));
+        assert!(
+            lines.contains(
+                &"ok Portal 1: PortalAlias set to flip.shop.dnndev.me - flip.example.nl kept for the live site."
+                    .to_string()
+            ),
+            "{lines:#?}"
+        );
+        assert!(
+            world
+                .iis
+                .calls
+                .lock()
+                .unwrap()
+                .contains(&"bindings shop.dnndev.me:80,flip.shop.dnndev.me:80,sngv.shop.dnndev.me:80 shop".to_string())
+        );
         assert!(lines.contains(&"ok IIS site 'shop' answers at every portal's address.".to_string()));
     }
 

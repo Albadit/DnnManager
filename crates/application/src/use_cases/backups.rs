@@ -360,7 +360,8 @@ pub trait Databases: Send + Sync {
     fn portal_aliases(&self, database: &SqlLogin, cancel: &CancelToken) -> Result<PortalAliases, String>;
     /// Makes the aliases as `plan` says - local ones removed, the live primary ones primary - and clears the noted
     /// live primaries, in one transaction.
-    fn apply_live_aliases(&self, database: &SqlLogin, plan: &[Delocalized], cancel: &CancelToken) -> Result<(), String>;
+    fn apply_live_aliases(&self, database: &SqlLogin, plan: &[Delocalized], cancel: &CancelToken)
+    -> Result<(), String>;
 }
 
 /// A database's portal aliases, and each portal's noted live primary alias.

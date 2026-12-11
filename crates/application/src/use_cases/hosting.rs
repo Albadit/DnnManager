@@ -11,8 +11,8 @@ use std::sync::Arc;
 use dnnm_domain::{DatabaseConfig, DnnProject};
 
 use crate::iis::{IisManager, IisSiteRuntime};
-use crate::use_cases::portal_aliases::{self, Localized};
 use crate::operation::{CANCELLED, CancelToken, Operation, Reporter, STEP_LIMIT};
+use crate::use_cases::portal_aliases::{self, Localized};
 
 /// A server, database and login as a site's web.config names them (`SiteSqlConnection`) - an empty user is Windows
 /// authentication. The password is only held to sign in or to write web.config: `Debug` leaves it out.
@@ -585,8 +585,21 @@ pub(crate) mod fakes {
         ) -> Result<Vec<Localized>, String> {
             note(&self.journal, format!("alias [{database}] *.{suffix} -> {alias}"));
             self.fail.check("remap_portal_aliases")?;
-            let site = Localized { portal: 0, alias: alias.into(), rewrite: None, present: false, remove: vec![], live_primary: None };
-            let others: Vec<Localized> = self.portals.lock().unwrap().iter().map(|l| Localized { alias: l.alias.replace("{site}", alias), ..l.clone() }).collect();
+            let site = Localized {
+                portal: 0,
+                alias: alias.into(),
+                rewrite: None,
+                present: false,
+                remove: vec![],
+                live_primary: None,
+            };
+            let others: Vec<Localized> = self
+                .portals
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|l| Localized { alias: l.alias.replace("{site}", alias), ..l.clone() })
+                .collect();
             Ok(std::iter::once(site).chain(others).collect())
         }
         fn disable_ssl(&self, database: &str, _: &CancelToken) -> Result<i64, String> {

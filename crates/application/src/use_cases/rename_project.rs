@@ -317,8 +317,7 @@ fn rename_host(
             lower.strip_suffix(&format!(".{}", old_host.to_ascii_lowercase())).map(|sub| format!("{sub}.{new_host}"))
         }
     };
-    let next: Vec<(String, u16)> =
-        http.iter().map(|(h, p)| (moved(h).unwrap_or_else(|| h.clone()), *p)).collect();
+    let next: Vec<(String, u16)> = http.iter().map(|(h, p)| (moved(h).unwrap_or_else(|| h.clone()), *p)).collect();
     {
         let (iis, site, before) = (deps.iis.clone(), new_name.to_string(), http.clone());
         op.undo.add("Put the bindings back", STEP_LIMIT, move |_| {
@@ -332,10 +331,8 @@ fn rename_host(
         op.report.warn(&format!("web.config names no database - DNN's portal alias {old_host} stays as it is."));
         return Ok(());
     };
-    let aliases: Vec<(String, String)> = http
-        .iter()
-        .filter_map(|(h, p)| moved(h).map(|to| (alias_for(h, *p), alias_for(&to, *p))))
-        .collect();
+    let aliases: Vec<(String, String)> =
+        http.iter().filter_map(|(h, p)| moved(h).map(|to| (alias_for(h, *p), alias_for(&to, *p)))).collect();
     {
         let (databases, db, dir) = (deps.databases.clone(), database.clone(), directory.to_path_buf());
         let back: Vec<(String, String)> = aliases.iter().map(|(from, to)| (to.clone(), from.clone())).collect();

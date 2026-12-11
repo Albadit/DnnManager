@@ -128,8 +128,16 @@ mod tests {
     fn each_file_is_planned_with_its_bytes_and_protection() {
         let env = crate::source_control::model::tests::environment();
         let items = vec![
-            TransferItem::from_entry(&entry("Portals/0/new.css", Change::Added, Some(100), None), Action::Upload, false),
-            TransferItem::from_entry(&entry("DesktopModules/Shop/View.ascx", Change::Modified, Some(50), Some(40)), Action::Upload, false),
+            TransferItem::from_entry(
+                &entry("Portals/0/new.css", Change::Added, Some(100), None),
+                Action::Upload,
+                false,
+            ),
+            TransferItem::from_entry(
+                &entry("DesktopModules/Shop/View.ascx", Change::Modified, Some(50), Some(40)),
+                Action::Upload,
+                false,
+            ),
             TransferItem::from_entry(&entry("web.config", Change::Modified, Some(7), Some(6)), Action::Upload, false),
             TransferItem::from_entry(&entry("old.js", Change::Deleted, None, Some(9)), Action::DeleteRemote, false),
             TransferItem::from_entry(&entry("theirs.js", Change::RemoteOnly, None, Some(30)), Action::Download, false),
@@ -148,7 +156,10 @@ mod tests {
                 ("theirs.js", Step::Download, 30, false),
             ]
         );
-        assert_eq!(p.refused, [("c.js".to_string(), "it changed on both sides - choose which one to keep".to_string())]);
+        assert_eq!(
+            p.refused,
+            [("c.js".to_string(), "it changed on both sides - choose which one to keep".to_string())]
+        );
         assert_eq!((p.count(Step::Replace), p.bytes(), p.protected().len()), (2, 187, 2));
         assert!(p.destructive());
     }
@@ -158,7 +169,8 @@ mod tests {
         let mut env = crate::source_control::model::tests::environment();
         env.kind = EnvironmentKind::Test;
         env.mappings = vec![Mapping { local: "DesktopModules/Shop".into(), remote: "/srv/shop".into() }];
-        let items = vec![TransferItem::from_entry(&entry("web.config", Change::Added, Some(1), None), Action::Upload, false)];
+        let items =
+            vec![TransferItem::from_entry(&entry("web.config", Change::Added, Some(1), None), Action::Upload, false)];
         let p = preview(&env, &items);
         assert!(p.is_empty() && !p.destructive());
         assert_eq!(p.refused[0].1, "no mapping holds it");

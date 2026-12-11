@@ -32,7 +32,13 @@ impl Local {
 }
 
 impl LocalFiles for Local {
-    fn scan(&self, root: &Path, folder: &str, ignore: &IgnoreRules, _: &CancelToken) -> Result<Vec<(String, FileMeta)>, String> {
+    fn scan(
+        &self,
+        root: &Path,
+        folder: &str,
+        ignore: &IgnoreRules,
+        _: &CancelToken,
+    ) -> Result<Vec<(String, FileMeta)>, String> {
         Ok(self
             .files(root)
             .lock()
@@ -92,7 +98,9 @@ impl RemoteFs for Connection {
             .lock()
             .unwrap()
             .iter()
-            .filter_map(|(p, (b, t))| p.strip_prefix(&prefix).map(|rel| (rel.to_string(), FileMeta::new(b.len() as u64, *t))))
+            .filter_map(|(p, (b, t))| {
+                p.strip_prefix(&prefix).map(|rel| (rel.to_string(), FileMeta::new(b.len() as u64, *t)))
+            })
             .collect())
     }
     fn stat(&mut self, path: &str) -> Result<Option<FileMeta>, RemoteError> {
@@ -101,12 +109,25 @@ impl RemoteFs for Connection {
         }
         Ok(self.0.files.lock().unwrap().get(path).map(|(b, t)| FileMeta::new(b.len() as u64, *t)))
     }
-    fn download(&mut self, path: &str, to: &mut dyn Write, _: &mut dyn FnMut(u64), _: &CancelToken) -> Result<u64, RemoteError> {
+    fn download(
+        &mut self,
+        path: &str,
+        to: &mut dyn Write,
+        _: &mut dyn FnMut(u64),
+        _: &CancelToken,
+    ) -> Result<u64, RemoteError> {
         let bytes = self.0.files.lock().unwrap().get(path).ok_or(RemoteError::Other("no such file".into()))?.0.clone();
         to.write_all(&bytes).map_err(|e| RemoteError::Other(e.to_string()))?;
         Ok(bytes.len() as u64)
     }
-    fn upload(&mut self, from: &mut dyn Read, path: &str, mtime: i64, _: &mut dyn FnMut(u64), _: &CancelToken) -> Result<(), RemoteError> {
+    fn upload(
+        &mut self,
+        from: &mut dyn Read,
+        path: &str,
+        mtime: i64,
+        _: &mut dyn FnMut(u64),
+        _: &CancelToken,
+    ) -> Result<(), RemoteError> {
         if self.0.denied.lock().unwrap().contains(path) {
             return Err(RemoteError::Denied("permission denied".into()));
         }
@@ -241,7 +262,12 @@ impl World {
         self.server.files.lock().unwrap().insert(format!("/www/{path}"), (text.as_bytes().to_vec(), mtime));
     }
     fn on_server(&self, path: &str) -> Option<String> {
-        self.server.files.lock().unwrap().get(&format!("/www/{path}")).map(|(b, _)| String::from_utf8(b.clone()).unwrap())
+        self.server
+            .files
+            .lock()
+            .unwrap()
+            .get(&format!("/www/{path}"))
+            .map(|(b, _)| String::from_utf8(b.clone()).unwrap())
     }
     fn scan(&self, answer: &Answer) -> (Result<Scan, String>, Vec<String>) {
         let mut lines = Lines::default();
@@ -316,7 +342,12 @@ fn local_and_server_changes_after_a_sync() {
     w.local.files(Path::new("/proj")).lock().unwrap().remove("d.js");
     assert_eq!(
         w.changes(),
-        [c("a.js", Change::Modified), c("b.js", Change::Incoming), c("c.js", Change::Conflict), c("d.js", Change::Deleted)]
+        [
+            c("a.js", Change::Modified),
+            c("b.js", Change::Incoming),
+            c("c.js", Change::Conflict),
+            c("d.js", Change::Deleted)
+        ]
     );
 }
 

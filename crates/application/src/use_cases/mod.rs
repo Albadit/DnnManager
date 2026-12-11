@@ -3,25 +3,25 @@
 
 use crate::iis::{IisManager, IisServerState};
 use crate::operation::Operation;
-pub mod clone_project;
-pub mod host_project;
-pub mod hosting;
-pub mod sql_container;
-pub mod upgrade_dnn;
-pub mod edit_app_pool;
-pub mod edit_bindings;
-pub mod rename_project;
 pub mod backups;
-pub mod export_for_deployment;
-pub mod portal_aliases;
-pub mod export_project;
-pub mod restore_backup;
-pub mod clear_site_cache;
-pub mod remove_project;
-pub mod setup_project;
 pub mod change_database_connection;
 pub mod change_host_password;
+pub mod clear_site_cache;
+pub mod clone_project;
 pub mod database_connection;
+pub mod edit_app_pool;
+pub mod edit_bindings;
+pub mod export_for_deployment;
+pub mod export_project;
+pub mod host_project;
+pub mod hosting;
+pub mod portal_aliases;
+pub mod remove_project;
+pub mod rename_project;
+pub mod restore_backup;
+pub mod setup_project;
+pub mod sql_container;
+pub mod upgrade_dnn;
 
 /// What Start, Stop and Restart do to a site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

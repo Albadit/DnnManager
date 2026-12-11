@@ -170,9 +170,9 @@ pub fn delocalize(
 /// Whether `plan` changes anything: a local alias to remove, a primary to move, or a noted live primary to clear.
 pub fn changes(rows: &[AliasRow], noted: &HashMap<i32, String>, plan: &[Delocalized]) -> bool {
     !noted.is_empty()
-        || plan.iter().any(|d| {
-            !d.remove.is_empty() || d.primary.is_some_and(|id| rows.iter().any(|r| r.id == id && !r.primary))
-        })
+        || plan
+            .iter()
+            .any(|d| !d.remove.is_empty() || d.primary.is_some_and(|id| rows.iter().any(|r| r.id == id && !r.primary)))
 }
 
 #[cfg(test)]
@@ -240,7 +240,10 @@ mod tests {
         let plan = localize(&rows, &[0, 1], "dnndev.me", "copy.dnndev.me:8080");
         assert_eq!((plan[0].alias.as_str(), plan[0].rewrite), ("copy.dnndev.me:8080", Some(2)));
         assert_eq!(plan[0].live_primary, None, "the live primary is noted already");
-        assert_eq!((plan[1].alias.as_str(), plan[1].rewrite, plan[1].remove.clone()), ("projectflip.copy.dnndev.me:8080", Some(4), vec![5]));
+        assert_eq!(
+            (plan[1].alias.as_str(), plan[1].rewrite, plan[1].remove.clone()),
+            ("projectflip.copy.dnndev.me:8080", Some(4), vec![5])
+        );
         // Brought here again at the same address: nothing to rename.
         let again = localize(&rows, &[0, 1], "dnndev.me", "goededoelen.dnndev.me");
         assert!(again[0].present && again[1].present && again[1].rewrite.is_none());

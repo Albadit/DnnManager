@@ -150,19 +150,18 @@ mod tests {
 
     #[test]
     fn both_sides_are_matched_without_regard_to_case() {
-        let local = BTreeMap::from([
-            ("Portals/0/Skin.css".to_string(), m(1, 10)),
-            ("new.js".to_string(), m(1, 10)),
-        ]);
-        let remote = BTreeMap::from([
-            ("portals/0/skin.css".to_string(), m(1, 10)),
-            ("only-there.txt".to_string(), m(1, 10)),
-        ]);
+        let local = BTreeMap::from([("Portals/0/Skin.css".to_string(), m(1, 10)), ("new.js".to_string(), m(1, 10))]);
+        let remote =
+            BTreeMap::from([("portals/0/skin.css".to_string(), m(1, 10)), ("only-there.txt".to_string(), m(1, 10))]);
         let entries = compare(&local, &remote, &HashMap::new());
         let summary: Vec<(&str, Change)> = entries.iter().map(|e| (e.path.as_str(), e.change)).collect();
         assert_eq!(
             summary,
-            [("new.js", Change::Added), ("only-there.txt", Change::RemoteOnly), ("Portals/0/Skin.css", Change::Unchanged)]
+            [
+                ("new.js", Change::Added),
+                ("only-there.txt", Change::RemoteOnly),
+                ("Portals/0/Skin.css", Change::Unchanged)
+            ]
         );
         assert_eq!(counts(&entries), [(Change::Added, 1), (Change::RemoteOnly, 1)]);
     }

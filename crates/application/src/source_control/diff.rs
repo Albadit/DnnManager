@@ -105,10 +105,20 @@ impl SideBySide {
                 }
                 _ => {
                     if let Some(l) = &row.left {
-                        removed.push(InlineRow { left: Some(l.number), right: None, text: l.text.clone(), kind: RowKind::Removed });
+                        removed.push(InlineRow {
+                            left: Some(l.number),
+                            right: None,
+                            text: l.text.clone(),
+                            kind: RowKind::Removed,
+                        });
                     }
                     if let Some(r) = &row.right {
-                        added.push(InlineRow { left: None, right: Some(r.number), text: r.text.clone(), kind: RowKind::Added });
+                        added.push(InlineRow {
+                            left: None,
+                            right: Some(r.number),
+                            text: r.text.clone(),
+                            kind: RowKind::Added,
+                        });
                     }
                 }
             }
@@ -192,7 +202,8 @@ pub const TEXT_EXTENSIONS: &[&str] = &[
 pub fn side_by_side(left: &str, right: &str) -> SideBySide {
     let diff = TextDiff::from_lines(left, right);
     let (old, new): (Vec<&str>, Vec<&str>) = (diff.old_slices().to_vec(), diff.new_slices().to_vec());
-    let line = |slices: &[&str], i: usize| Line { number: i + 1, text: slices[i].trim_end_matches(['\n', '\r']).into() };
+    let line =
+        |slices: &[&str], i: usize| Line { number: i + 1, text: slices[i].trim_end_matches(['\n', '\r']).into() };
     let mut out = SideBySide::default();
     for op in diff.ops() {
         if !matches!(op, DiffOp::Equal { .. }) {
@@ -221,7 +232,10 @@ pub fn side_by_side(left: &str, right: &str) -> SideBySide {
             DiffOp::Replace { old_index, old_len, new_index, new_len } => {
                 // Paired line by line; what is left over on the longer side is removed or added.
                 for k in 0..old_len.max(new_len) {
-                    let (l, r) = ((k < old_len).then(|| line(&old, old_index + k)), (k < new_len).then(|| line(&new, new_index + k)));
+                    let (l, r) = (
+                        (k < old_len).then(|| line(&old, old_index + k)),
+                        (k < new_len).then(|| line(&new, new_index + k)),
+                    );
                     let kind = match (&l, &r) {
                         (Some(_), Some(_)) => RowKind::Changed,
                         (Some(_), None) => RowKind::Removed,
@@ -281,7 +295,15 @@ fn push(ranges: &mut Vec<std::ops::Range<usize>>, range: std::ops::Range<usize>)
 
 /// A line in pieces with where each starts: runs of letters, runs of digits, and every other character on its own.
 fn pieces(line: &str) -> Vec<(usize, &str)> {
-    let class = |c: char| if c.is_alphabetic() { 1 } else if c.is_numeric() { 2 } else { 0 };
+    let class = |c: char| {
+        if c.is_alphabetic() {
+            1
+        } else if c.is_numeric() {
+            2
+        } else {
+            0
+        }
+    };
     let mut out: Vec<(usize, &str)> = Vec::new();
     let mut start = 0;
     let mut chars = line.char_indices().peekable();
@@ -303,7 +325,10 @@ mod tests {
 
     #[test]
     fn a_changed_line_marks_only_the_words_that_differ() {
-        let (l, r) = word_changes(r#"collation: "Latin1_General_CI_AS".into(),"#, r#"collation: "SQL_Latin1_General_CP1_CI_AS".into(),"#);
+        let (l, r) = word_changes(
+            r#"collation: "Latin1_General_CI_AS".into(),"#,
+            r#"collation: "SQL_Latin1_General_CP1_CI_AS".into(),"#,
+        );
         assert!(l.is_empty());
         let right = r#"collation: "SQL_Latin1_General_CP1_CI_AS".into(),"#;
         let marked: Vec<&str> = r.iter().map(|x| &right[x.clone()]).collect();
@@ -351,15 +376,19 @@ mod tests {
 
     #[test]
     fn inline_shows_a_change_as_its_server_lines_then_its_project_lines() {
-        let inline = side_by_side("a
+        let inline = side_by_side(
+            "a
 b
 c
 d
-", "a
+",
+            "a
 B
 B2
 d
-").inline();
+",
+        )
+        .inline();
         let rows: Vec<(Option<usize>, Option<usize>, &str, RowKind)> =
             inline.rows.iter().map(|r| (r.left, r.right, r.text.as_str(), r.kind)).collect();
         assert_eq!(
@@ -374,9 +403,16 @@ d
             ]
         );
         assert_eq!(inline.changes, [1]);
-        assert!(side_by_side("x
+        assert!(
+            side_by_side(
+                "x
 ", "x
-").inline().changes.is_empty());
+"
+            )
+            .inline()
+            .changes
+            .is_empty()
+        );
     }
 
     #[test]
