@@ -1,7 +1,8 @@
 //! `RemoveProjectUseCase.cs`: removes one or several projects - each with its IIS site and app pool, the pool's user
 //! profile, its database (only when it is on this PC, is the project's own and no other site uses it), its keep-warm
 //! and project records and, for a project of the projects folder, its folder; its backups only when asked. One
-//! question for everything first. None of it can be taken back: each step is noted as such (`CannotUndo`).
+//! question for everything first. None of it can be taken back: each step is noted as such (`CannotUndo`). The
+//! database is dropped first: one that can't be (its SQL Server unreachable) keeps the whole project.
 //!
 //! What the C# reads through `LocalSqlContainer.DatabaseOf`, `DeveloperDb.FromWebConfig`, `SiteDatabases` and
 //! `SqlServerAddress.IsOnThisMachine`, and drops with `ISqlServerService` / `IDatabaseProvisioner`, is
@@ -387,6 +388,11 @@ fn is_own_database(project: &Project, database: &str, server: &str, op: &mut Ope
 
 fn remove_one(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Result<(), String> {
     let name = project.name;
+    // The database goes first, while the site and its web.config still say which one it is: a project goes with its
+    // database or not at all. Either drop clears the site's open connections first.
+    op.report.step("Drop project database");
+    drop_database(deps, project, op)?;
+
     op.report.step("Remove IIS site & pool");
     if let Err(e) = deps.iis.remove_site(name) {
         op.report.fail(&format!(
@@ -410,22 +416,13 @@ fn remove_one(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Resul
     }
     op.cancel.check()?;
 
-    // The database goes with the project - unless another site uses it too. One that couldn't be dropped is named in
-    // the result: the project's folder (and web.config, which says which database it was) goes all the same.
-    op.report.step("Drop project database");
-    let leftover = drop_database(deps, project, op)?;
-
     // What DNN Manager remembered about it (how DNN was installed) goes with the site.
     deps.records.remove(name);
-    let done = |leftover: Option<String>| match leftover {
-        None => Ok(()),
-        Some(left) => Err(format!("'{name}' is removed, but its database {left}")),
-    };
     if !project.delete_files {
         op.report
             .info(&format!("{} is outside the projects folder - its files are kept.", project.directory.display()));
         op.report.step("Removal complete");
-        return done(leftover);
+        return Ok(());
     }
 
     op.report.step("Delete project directory");
@@ -433,12 +430,19 @@ fn remove_one(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Resul
     delete_project_folder(deps, project.directory, op)?;
 
     op.report.step("Removal complete");
-    done(leftover)
+    Ok(())
 }
 
-/// The third stage: the database, where it is - or why it is kept. Ok(Some(what is left)) when a drop failed; Err only for a
-/// cancel.
-fn drop_database(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Result<Option<String>, String> {
+/// The first stage: the database, where it is - or why it is kept. Err when a drop failed (nothing of the project is
+/// removed then) or for a cancel.
+fn drop_database(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Result<(), String> {
+    let kept = |what: String, e: &str| {
+        format!(
+            "{what} couldn't be dropped ({e}). '{}' is kept as it was - make sure the SQL Server is running and remove \
+             it again.",
+            project.name
+        )
+    };
     let databases = deps.databases;
     let database = databases.database_of(project.directory);
     let db_name = database.as_ref().map(|d| d.database.clone()).or_else(|| database_name_of(deps, project));
@@ -450,7 +454,7 @@ fn drop_database(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Re
         } else {
             format!(r"Its database is the file App_Data\{} - it stays with its files.", d.database)
         });
-        return Ok(None);
+        return Ok(());
     }
     if let Some(d) = &database
         && d.kind == SiteDatabaseKind::SqlServer
@@ -460,11 +464,11 @@ fn drop_database(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Re
             "Database [{}] is on {}, another server - it is kept. Drop it there if it should go.",
             d.database, d.server
         ));
-        return Ok(None);
+        return Ok(());
     }
     if let Some((shared, site)) = shared_database(deps, project) {
         op.report.info(&format!("Database [{shared}] is kept - the IIS site '{site}' uses it too."));
-        return Ok(None);
+        return Ok(());
     }
     if let Some(name) = &db_name {
         let server = database.as_ref().map_or_else(|| databases.container_server(), |d| d.server.clone());
@@ -473,7 +477,7 @@ fn drop_database(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Re
                 "Database [{name}] is kept - it isn't the project's own ([{}]). Drop it yourself if it should go.",
                 project.name
             ));
-            return Ok(None);
+            return Ok(());
         }
     }
     if let Some(d) = &database
@@ -484,18 +488,18 @@ fn drop_database(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Re
             Ok(()) => {
                 op.undo.cannot_undo(format!("database [{}] on {} was dropped.", d.database, d.server));
                 op.report.success(&format!("Database [{}] dropped on {} (if it existed).", d.database, d.server));
-                Ok(None)
+                Ok(())
             }
             Err(e) if e == CANCELLED => Err(e),
             Err(e) => {
                 op.report.fail(&e);
-                Ok(Some(format!("[{}] on {} couldn't be dropped ({e}) - drop it yourself.", d.database, d.server)))
+                Err(kept(format!("Its database [{}] on {}", d.database, d.server), &e))
             }
         };
     }
     let Some(name) = db_name else {
         op.report.info("No database named in its web.config - none dropped.");
-        return Ok(None);
+        return Ok(());
     };
     match databases.drop_container_database(&name, &op.cancel) {
         Ok(()) => {
@@ -513,15 +517,12 @@ fn drop_database(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Re
                     Err(e) => op.report.warn(&format!("Could not drop its login {login}: {e}")),
                 }
             }
-            Ok(None)
+            Ok(())
         }
         Err(e) if e == CANCELLED => Err(e),
         Err(e) => {
             op.report.fail(&format!("Could not drop database [{name}]: {e}"));
-            Ok(Some(format!(
-                "[{name}] on {} couldn't be dropped ({e}) - drop it yourself.",
-                databases.container_server()
-            )))
+            Err(kept(format!("Its database [{name}] on {}", databases.container_server()), &e))
         }
     }
 }
@@ -821,13 +822,13 @@ mod tests {
         assert_eq!(
             r.lines,
             vec![
+                "## Drop project database",
+                "ok Database [shop] dropped (if it existed).",
+                "ok Its login dnn_shop dropped.",
                 "## Remove IIS site & pool",
                 "ok IIS site and app pool 'shop' removed (if they existed).",
                 "## Remove app pool user profile",
                 r"ok Removed app pool profile (C:\Users\shop) if present.",
-                "## Drop project database",
-                "ok Database [shop] dropped (if it existed).",
-                "ok Its login dnn_shop dropped.",
                 "## Delete project directory",
                 r"ok Deleted C:\DNN\shop",
                 "## Removal complete",
@@ -837,8 +838,8 @@ mod tests {
         assert_eq!(
             r.pending,
             vec![
-                "Can't be put back: the IIS site and app pool 'shop' were removed.",
                 "Can't be put back: database [shop] was dropped.",
+                "Can't be put back: the IIS site and app pool 'shop' were removed.",
                 r"Can't be put back: whatever was already deleted from C:\DNN\shop.",
             ]
         );
@@ -931,13 +932,10 @@ mod tests {
              Its files in C:\\DNN\\shop are kept - they are outside the projects folder."
         );
         assert!(folders.calls().is_empty() && dbs.calls.lock().unwrap().is_empty());
+        assert_eq!(r.lines[1], "No database named in its web.config - none dropped.");
         assert_eq!(
-            r.lines[5..],
-            [
-                "No database named in its web.config - none dropped.",
-                r"C:\DNN\shop is outside the projects folder - its files are kept.",
-                "## Removal complete"
-            ]
+            r.lines[6..],
+            [r"C:\DNN\shop is outside the projects folder - its files are kept.", "## Removal complete"]
         );
     }
 
@@ -1026,10 +1024,33 @@ mod tests {
         assert!(r.lines.contains(&"! 'a': access denied".into()));
         assert!(r.lines.contains(&"! Could not drop database [c]: server not reachable".into()));
         assert!(r.lines.contains(
-            &"! 'c': 'c' is removed, but its database [c] on localhost,1433 couldn't be dropped (server not reachable) - drop it yourself.".into()
+            &"! 'c': Its database [c] on localhost,1433 couldn't be dropped (server not reachable). 'c' is kept as it was - make sure the SQL Server is running and remove it again.".into()
         ));
-        // c's folder goes all the same; a's isn't touched.
-        assert_eq!(*gone.0.lock().unwrap(), vec!["warm b", "record b", "warm c", "record c"]);
+        // Neither a nor c is touched: a project goes with its database or not at all.
+        assert_eq!(*iis.calls.lock().unwrap(), vec!["remove a", "remove b", "remove profile b"]);
+        assert_eq!(*gone.0.lock().unwrap(), vec!["warm b", "record b"]);
+    }
+
+    #[test]
+    fn a_database_that_cant_be_dropped_keeps_the_whole_project() {
+        let iis = FakeIis::running();
+        let dbs = Dbs {
+            of: vec![(r"C:\DNN\shop", container("shop", "dnn_shop"))],
+            failing: vec!["shop"],
+            ..Default::default()
+        };
+        let (folders, gone) = (Folders::with(&[r"C:\DNN\shop"]), Removed::default());
+        let prompt = Script::answers(&[true]);
+        let r = run(&iis, &dbs, &folders, &gone, &prompt, vec![site("shop", true)]);
+        assert!(
+            r.result
+                .unwrap_err()
+                .ends_with("'shop' is kept as it was - make sure the SQL Server is running and remove it again.")
+        );
+        assert!(
+            iis.calls.lock().unwrap().is_empty() && folders.calls().is_empty() && gone.0.lock().unwrap().is_empty()
+        );
+        assert!(folders.exists(Path::new(r"C:\DNN\shop")) && r.pending.is_empty());
     }
 
     #[test]
@@ -1039,8 +1060,10 @@ mod tests {
         let prompt = Script::answers(&[true]);
         let r = run(&iis, &dbs, &folders, &gone, &prompt, vec![site("shop", true)]);
         assert_eq!(r.result.unwrap_err(), "access denied");
-        assert!(r.lines[1].starts_with("! Could not remove the IIS site/pool: access denied. Its worker process"));
-        assert!(gone.0.lock().unwrap().is_empty() && r.pending.is_empty());
+        assert!(r.lines[3].starts_with("! Could not remove the IIS site/pool: access denied. Its worker process"));
+        // The database went first; the undo says so. Removing again finishes the rest.
+        assert_eq!(r.pending, vec!["Can't be put back: database [shop] was dropped."]);
+        assert!(gone.0.lock().unwrap().is_empty());
     }
 
     #[test]

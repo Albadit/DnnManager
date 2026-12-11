@@ -87,7 +87,7 @@ name for its **details**; right-click a row (or **⋮** in the details) for ever
 | Upgrade DNN… | Through every version on DNN's upgrade path, with a backup before each step |
 | Export ▸ | **For deployment…** (a package for a server) and backups of the site, the database or both |
 | Restore backup ▸ | Puts the site and its database back from a backup |
-| Remove… (**Del**) | The IIS site and app pool; its database when it is on this PC and no other site uses it; its folder when it is in the projects folder; its backups only if you choose. It asks first and can't be taken back. |
+| Remove… (**Del**) | The IIS site and app pool; its database when it is on this PC and no other site uses it; its folder when it is in the projects folder; its backups only if you choose. The database goes first: when it can't be dropped (its SQL Server isn't running), nothing of the project is removed. It asks first and can't be taken back. |
 
 Every action that changes something runs as one **operation**: its steps show in **Output**, **Cancel** stops it, and
 when a step fails or you cancel, what was already done is undone (Remove, which can't be, asks first). Only one
