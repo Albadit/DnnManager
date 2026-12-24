@@ -10,3 +10,7 @@ publish.workspace = true
 dnnm-application.workspace = true
 gpui = "0.2.2"
 unicode-segmentation = "1"
+
+[dev-dependencies]
+# GPUI's own test window: clicks and keys on the controls, without a screen.
+gpui = { version = "0.2.2", features = ["test-support"] }

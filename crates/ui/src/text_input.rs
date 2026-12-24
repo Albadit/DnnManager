@@ -17,7 +17,12 @@ use std::time::{Duration, Instant};
 /// The caret's blink: shown and hidden this long each (Windows' default caret blink time).
 const BLINK: Duration = Duration::from_millis(530);
 
-use gpui::{App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, DispatchPhase, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*, relative, size};
+use gpui::{
+    App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, DispatchPhase, ElementId, ElementInputHandler,
+    Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine, SharedString,
+    Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*, relative, size,
+};
 
 use crate::theme::Theme;
 
@@ -352,25 +357,30 @@ impl TextInput {
         let weak = cx.entity().downgrade();
         let focus = self.focus_handle.clone();
         // Each item runs on the field and gives it the keyboard back.
-        let item = |label: &str, enabled: bool, keys: Option<String>, run: fn(&mut TextInput, &mut Context<TextInput>)| {
-            let (weak, focus) = (weak.clone(), focus.clone());
-            MenuItem::new(label.to_string(), move |window, cx| {
-                window.focus(&focus);
-                let _ = weak.update(cx, run);
-            })
-            .enabled(enabled)
-            .shortcut(keys)
-        };
+        let item =
+            |label: &str, enabled: bool, keys: Option<String>, run: fn(&mut TextInput, &mut Context<TextInput>)| {
+                let (weak, focus) = (weak.clone(), focus.clone());
+                MenuItem::new(label.to_string(), move |window, cx| {
+                    window.focus(&focus);
+                    let _ = weak.update(cx, run);
+                })
+                .enabled(enabled)
+                .shortcut(keys)
+            };
         let selected = self.edit.selected_text().is_some();
         let pasteable = cx.read_from_clipboard().and_then(|item| item.text()).is_some_and(|t| !t.is_empty());
         let all = !self.edit.text().is_empty() && self.edit.selection().len() < self.edit.text().len();
         let items = vec![
-            item("Undo", self.edit.can_undo(), shortcut("Z"), |input, cx| input.change(cx, |e| {
-                e.undo();
-            })),
-            item("Redo", self.edit.can_redo(), Some(redo), |input, cx| input.change(cx, |e| {
-                e.redo();
-            })),
+            item("Undo", self.edit.can_undo(), shortcut("Z"), |input, cx| {
+                input.change(cx, |e| {
+                    e.undo();
+                })
+            }),
+            item("Redo", self.edit.can_redo(), Some(redo), |input, cx| {
+                input.change(cx, |e| {
+                    e.redo();
+                })
+            }),
             MenuItem::Separator,
             item("Cut", selected, shortcut("X"), |input, cx| input.cut(cx)),
             item("Copy", selected, shortcut("C"), |input, cx| input.copy(cx)),
@@ -637,7 +647,10 @@ impl Element for TextElement {
         let (selection, cursor) = if selected_range.is_empty() {
             (
                 None,
-                Some(fill(Bounds::new(point(left + cursor_pos, caret_top), size(px(1.), caret_height)), colors.text_primary)),
+                Some(fill(
+                    Bounds::new(point(left + cursor_pos, caret_top), size(px(1.), caret_height)),
+                    colors.text_primary,
+                )),
             )
         } else {
             (
@@ -686,7 +699,10 @@ impl Element for TextElement {
         // ends wherever the button comes up.
         let input = self.input.clone();
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-            if phase == DispatchPhase::Bubble && event.pressed_button == Some(MouseButton::Left) && input.read(cx).is_selecting {
+            if phase == DispatchPhase::Bubble
+                && event.pressed_button == Some(MouseButton::Left)
+                && input.read(cx).is_selecting
+            {
                 input.update(cx, |input, cx| input.drag_to(event.position, cx));
             }
         });
@@ -728,7 +744,7 @@ impl Render for TextInput {
         } else if !focused && self._blink.is_some() {
             self._blink = None;
         }
-        let field = div()
+        let field = crate::focus::revealed(div(), cx)
             .flex()
             .key_context("TextInput")
             .track_focus(&self.focus_handle(cx))
@@ -806,13 +822,23 @@ mod tests {
     fn each_os_has_its_own_editing_keys() {
         let key = |os: Os, key: &str| keys(os).into_iter().find(|(k, _)| k == key).map(|(_, e)| e);
         // Copy, paste, cut, select all, undo and redo: ⌘ on macOS, Ctrl elsewhere.
-        for (letter, edit) in [("c", EditKey::Copy), ("v", EditKey::Paste), ("x", EditKey::Cut), ("a", EditKey::SelectAll), ("z", EditKey::Undo)] {
+        for (letter, edit) in [
+            ("c", EditKey::Copy),
+            ("v", EditKey::Paste),
+            ("x", EditKey::Cut),
+            ("a", EditKey::SelectAll),
+            ("z", EditKey::Undo),
+        ] {
             assert_eq!(key(Os::Mac, &format!("cmd-{letter}")), Some(edit));
             assert_eq!(key(Os::Windows, &format!("ctrl-{letter}")), Some(edit));
             assert_eq!(key(Os::Linux, &format!("ctrl-{letter}")), Some(edit));
             assert_eq!(key(Os::Windows, &format!("cmd-{letter}")), None, "the Windows key isn't Ctrl");
         }
-        assert_eq!(key(Os::Mac, "ctrl-a"), Some(EditKey::Home), "⌃A goes to the start on macOS - it doesn't select all");
+        assert_eq!(
+            key(Os::Mac, "ctrl-a"),
+            Some(EditKey::Home),
+            "⌃A goes to the start on macOS - it doesn't select all"
+        );
         assert_eq!(key(Os::Mac, "cmd-shift-z"), Some(EditKey::Redo));
         assert_eq!(key(Os::Windows, "ctrl-y"), Some(EditKey::Redo));
         assert_eq!(key(Os::Linux, "ctrl-shift-z"), Some(EditKey::Redo));

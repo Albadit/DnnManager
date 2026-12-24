@@ -37,14 +37,18 @@ fn tls_connector() -> Result<NativeTlsConnector, String> {
 
 fn remote_error(e: FtpError) -> RemoteError {
     match &e {
-        FtpError::ConnectionError(_) => RemoteError::Connection(e.to_string()),
+        FtpError::ConnectionError(cause) => RemoteError::Connection(cause.to_string()),
         FtpError::UnexpectedResponse(r) if matches!(r.status, Status::NotLoggedIn | Status::StoringNeedAccount) => {
             RemoteError::Denied(e.to_string())
         }
-        FtpError::UnexpectedResponse(r) if matches!(r.status, Status::FileUnavailable) && e.to_string().to_lowercase().contains("permission") => {
+        FtpError::UnexpectedResponse(r)
+            if matches!(r.status, Status::FileUnavailable) && e.to_string().to_lowercase().contains("permission") =>
+        {
             RemoteError::Denied(e.to_string())
         }
-        FtpError::UnexpectedResponse(r) if matches!(r.status, Status::NotAvailable | Status::TransferAborted | Status::Closing) => {
+        FtpError::UnexpectedResponse(r)
+            if matches!(r.status, Status::NotAvailable | Status::TransferAborted | Status::Closing) =>
+        {
             RemoteError::Connection(e.to_string())
         }
         _ => RemoteError::Other(e.to_string()),
@@ -78,7 +82,9 @@ fn sign_in(env: &Environment, secret: &SecretReader) -> Result<NativeTlsFtpStrea
     }
     let password = (secret)(&env.secret_name()).unwrap_or_default();
     ftp.login(env.user.as_str(), password.as_str()).map_err(|e| match e {
-        FtpError::UnexpectedResponse(_) => RemoteError::Denied(format!("{} couldn't sign in - check the user name and the password", env.user)),
+        FtpError::UnexpectedResponse(_) => {
+            RemoteError::Denied(format!("{} couldn't sign in - check the user name and the password", env.user))
+        }
         other => remote_error(other),
     })?;
     ftp.transfer_type(FileType::Binary).map_err(remote_error)?;
@@ -145,13 +151,27 @@ impl FtpFs {
 
     fn read_folder_once(&mut self, folder: &str) -> Result<Option<Vec<Listed>>, RemoteError> {
         let folder = if folder.is_empty() { "/" } else { folder };
-            if self.mlsd {
+        if self.mlsd {
             match self.ftp()?.mlsd(Some(folder)) {
-                Ok(lines) => return Ok(Some(lines.iter().filter_map(|l| ListParser::parse_mlsd(l).ok()).filter_map(|f| listed(&f)).collect())),
+                Ok(lines) => {
+                    return Ok(Some(
+                        lines
+                            .iter()
+                            .filter_map(|l| ListParser::parse_mlsd(l).ok())
+                            .filter_map(|f| listed(&f))
+                            .collect(),
+                    ));
+                }
                 Err(FtpError::UnexpectedResponse(r)) if matches!(r.status, Status::FileUnavailable) => return Ok(None),
                 // Not understood: LIST from now on.
                 Err(FtpError::UnexpectedResponse(r))
-                    if matches!(r.status, Status::CommandNotImplemented | Status::BadCommand | Status::NotImplemented | Status::BadSequence) =>
+                    if matches!(
+                        r.status,
+                        Status::CommandNotImplemented
+                            | Status::BadCommand
+                            | Status::NotImplemented
+                            | Status::BadSequence
+                    ) =>
                 {
                     self.mlsd = false
                 }
@@ -159,7 +179,9 @@ impl FtpFs {
             }
         }
         match self.ftp()?.list(Some(folder)) {
-            Ok(lines) => Ok(Some(lines.iter().filter_map(|l| File::try_from(l.as_str()).ok()).filter_map(|f| listed(&f)).collect())),
+            Ok(lines) => Ok(Some(
+                lines.iter().filter_map(|l| File::try_from(l.as_str()).ok()).filter_map(|f| listed(&f)).collect(),
+            )),
             Err(FtpError::UnexpectedResponse(r)) if matches!(r.status, Status::FileUnavailable) => Ok(None),
             Err(e) => Err(remote_error(e)),
         }
@@ -172,9 +194,8 @@ impl FtpFs {
             path.push_str(part);
             let (parent, name) = split(&path);
             let parent = parent.to_string();
-            let exists = self
-                .read_folder(&parent)?
-                .is_some_and(|entries| entries.iter().any(|e| e.folder && e.name == name));
+            let exists =
+                self.read_folder(&parent)?.is_some_and(|entries| entries.iter().any(|e| e.folder && e.name == name));
             if !exists {
                 self.ftp()?.mkdir(&path).map_err(remote_error)?;
             }
@@ -215,10 +236,19 @@ impl RemoteFs for FtpFs {
     fn stat(&mut self, path: &str) -> Result<Option<FileMeta>, RemoteError> {
         let (folder, name) = split(path);
         let (folder, name) = (folder.to_string(), name.to_string());
-        Ok(self.read_folder(&folder)?.and_then(|entries| entries.into_iter().find(|e| !e.folder && e.name == name)).map(|e| e.meta))
+        Ok(self
+            .read_folder(&folder)?
+            .and_then(|entries| entries.into_iter().find(|e| !e.folder && e.name == name))
+            .map(|e| e.meta))
     }
 
-    fn download(&mut self, path: &str, to: &mut dyn Write, progress: &mut dyn FnMut(u64), cancel: &CancelToken) -> Result<u64, RemoteError> {
+    fn download(
+        &mut self,
+        path: &str,
+        to: &mut dyn Write,
+        progress: &mut dyn FnMut(u64),
+        cancel: &CancelToken,
+    ) -> Result<u64, RemoteError> {
         let mut stream = self.ftp()?.retr_as_stream(path).map_err(remote_error)?;
         let mut buffer = vec![0u8; CHUNK];
         let mut done = 0u64;
@@ -241,9 +271,20 @@ impl RemoteFs for FtpFs {
         Ok(done)
     }
 
-    fn upload(&mut self, from: &mut dyn Read, path: &str, _mtime: i64, progress: &mut dyn FnMut(u64), cancel: &CancelToken) -> Result<(), RemoteError> {
+    fn upload(
+        &mut self,
+        from: &mut dyn Read,
+        path: &str,
+        _mtime: i64,
+        progress: &mut dyn FnMut(u64),
+        cancel: &CancelToken,
+    ) -> Result<(), RemoteError> {
         let (folder, name) = split(path);
-        let partial = if folder.ends_with('/') { format!("{folder}.{name}.dnnm-part") } else { format!("{folder}/.{name}.dnnm-part") };
+        let partial = if folder.ends_with('/') {
+            format!("{folder}.{name}.dnnm-part")
+        } else {
+            format!("{folder}/.{name}.dnnm-part")
+        };
         if !folder.is_empty() {
             self.make_folders(folder)?;
         }

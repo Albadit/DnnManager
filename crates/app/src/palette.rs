@@ -2,12 +2,15 @@
 //! the projects (typing `>` switches to the commands), Ctrl+Shift+P the commands; a pick lists a choice to make
 //! ("which project?"). Arrows move (round at the ends), Enter runs, Esc closes.
 
+use dnnm_ui::Tip;
 use dnnm_ui::px;
 use dnnm_ui::{Icon, IconSize};
-use dnnm_ui::Tip;
 use std::rc::Rc;
 
-use gpui::{App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, ScrollHandle, SharedString, Subscription, Window, actions, div, prelude::*};
+use gpui::{
+    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, ScrollHandle, SharedString,
+    Subscription, Window, actions, div, prelude::*,
+};
 
 use dnnm_ui::Pad;
 use dnnm_ui::text_input::{TextChanged, TextInput};
@@ -94,8 +97,8 @@ impl PaletteItem {
     }
 }
 
-/// `PaletteFilter.Rank`: the items with every typed word in their title, detail or keywords, group by group as
-/// listed; in a group those whose title starts with the text first, then those with a word starting with the first
+/// `PaletteFilter.Rank`: the items with every typed word in their title, detail or keywords. One typed in full first -
+/// "Go to Projects" isn't the recent "Go to project…" - then group by group as listed; in a group those whose title starts with the text first, then those with a word starting with the first
 /// word, then the rest, each in their own order.
 pub fn rank(items: &[PaletteItem], query: &str) -> Vec<usize> {
     let words: Vec<String> = query.split(' ').map(str::trim).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
@@ -109,7 +112,7 @@ pub fn rank(items: &[PaletteItem], query: &str) -> Vec<usize> {
             groups.push(item.group.as_ref());
         }
     }
-    let mut ranked: Vec<(usize, usize, usize)> = items
+    let mut ranked: Vec<(bool, usize, usize, usize)> = items
         .iter()
         .enumerate()
         .filter_map(|(index, item)| {
@@ -126,11 +129,13 @@ pub fn rank(items: &[PaletteItem], query: &str) -> Vec<usize> {
                 2
             };
             let group = groups.iter().position(|g| *g == item.group.as_ref()).unwrap_or(0);
-            Some((group, closeness, index))
+            // The title without its area ("Pages: Go to Projects").
+            let exact = title == text || title.split_once(": ").is_some_and(|(_, name)| name == text);
+            Some((!exact, group, closeness, index))
         })
         .collect();
     ranked.sort();
-    ranked.into_iter().map(|(_, _, index)| index).collect()
+    ranked.into_iter().map(|(_, _, _, index)| index).collect()
 }
 
 /// What the palette lists.
@@ -313,12 +318,7 @@ impl Render for Palette {
                 .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.run(i, window, cx)))
                 .when(with_checks, |d| {
                     d.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .flex_none()
-                            .w(px(16.0))
-                            .when(item.checked, |d| d.child(tick(cx))),
+                        div().flex().items_center().flex_none().w(px(16.0)).when(item.checked, |d| d.child(tick(cx))),
                     )
                 })
                 .when_some(item.icon.clone(), |d, icon| d.child(ui::shape_icon(icon, icons::SIZE_NAV, c.text_primary)))
@@ -453,18 +453,12 @@ impl Render for Palette {
                                                     })),
                                             )
                                             .child(
-                                                ui::icon_button(
-                                                    "palette-close",
-                                                    Icon::Close,
-                                                    c.text_primary,
-                                                    true,
-                                                    cx,
-                                                )
-                                                .size(px(22.0))
-                                                .tip("Close")
-                                                .on_click(
-                                                    cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(PaletteClosed)),
-                                                ),
+                                                ui::icon_button("palette-close", Icon::Close, c.text_primary, true, cx)
+                                                    .size(px(22.0))
+                                                    .tip("Close")
+                                                    .on_click(
+                                                        cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(PaletteClosed)),
+                                                    ),
                                             ),
                                     ),
                             )
@@ -509,5 +503,10 @@ mod tests {
         assert_eq!(rank(&items, ""), vec![0, 1, 2, 3, 4]);
         assert_eq!(rank(&items, "hide side"), vec![2]);
         assert!(rank(&items, "nothing").is_empty());
+        // Typed in full: before the recently used one that also has its words.
+        let items =
+            vec![item("Projects: Go to project…", "recently used"), item("Pages: Go to Projects", "other commands")];
+        assert_eq!(rank(&items, "go to projects"), vec![1, 0]);
+        assert_eq!(rank(&items, "go to"), vec![0, 1]);
     }
 }

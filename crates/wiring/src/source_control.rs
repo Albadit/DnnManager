@@ -10,9 +10,10 @@ use dnnm_application::operation::{CancelToken, Operation};
 use dnnm_application::source_control::model::{Entry, Environment, HistoryLine};
 use dnnm_application::source_control::sync::{self, BothCopies, Scan, SyncDeps, TransferItem, TransferResult};
 use dnnm_infrastructure::source_control::{ProjectFiles, SourceControlStore};
-use dnnm_system::secrets::CredentialStore;
 
 use crate::Services;
+
+pub use dnnm_infrastructure::source_control::{ProjectWatcher, watch};
 
 fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
@@ -29,9 +30,10 @@ fn store(services: &Services) -> SourceControlStore {
 }
 
 fn deps(services: &Services, project: &str, project_dir: &Path) -> SyncDeps {
+    let secrets = services.secrets.clone();
     SyncDeps {
         local: Arc::new(ProjectFiles),
-        remote: Arc::new(dnnm_remote::Servers::new(Arc::new(|name: &str| CredentialStore.read(name)))),
+        remote: Arc::new(dnnm_remote::Servers::new(Arc::new(move |name: &str| secrets.read(name)))),
         state: Arc::new(store(services)),
         project_dir: project_dir.to_path_buf(),
         backups: server_backups(project),
@@ -48,21 +50,21 @@ pub fn environments(services: &Services, project: &str) -> Result<Vec<Environmen
 /// Saves an environment, and its secret when one is given (`Some("")` takes it away).
 pub fn save_environment(services: &Services, env: &Environment, secret: Option<&str>) -> Result<(), String> {
     match secret {
-        Some("") => CredentialStore.delete(&env.secret_name())?,
-        Some(secret) => CredentialStore.write(&env.secret_name(), secret)?,
+        Some("") => services.secrets.delete(&env.secret_name())?,
+        Some(secret) => services.secrets.write(&env.secret_name(), secret)?,
         None => {}
     }
     store(services).save_environment(env)
 }
 
 /// Whether the environment has a secret saved.
-pub fn has_secret(env: &Environment) -> bool {
-    CredentialStore.read(&env.secret_name()).is_some_and(|s| !s.is_empty())
+pub fn has_secret(services: &Services, env: &Environment) -> bool {
+    services.secrets.read(&env.secret_name()).is_some_and(|s| !s.is_empty())
 }
 
 /// Removes an environment, its records, history and secret.
 pub fn delete_environment(services: &Services, env: &Environment) -> Result<(), String> {
-    CredentialStore.delete(&env.secret_name())?;
+    services.secrets.delete(&env.secret_name())?;
     store(services).delete_environment(&env.id)
 }
 
@@ -82,7 +84,11 @@ impl ImportSummary {
     /// The toast: "Imported 3 servers; 1 was there already." - and what was left out, one line each.
     pub fn message(&self) -> String {
         let count = |n: usize| if n == 1 { "1 server".to_string() } else { format!("{n} servers") };
-        let mut text = if self.added.is_empty() { "No server imported".to_string() } else { format!("Imported {}", count(self.added.len())) };
+        let mut text = if self.added.is_empty() {
+            "No server imported".to_string()
+        } else {
+            format!("Imported {}", count(self.added.len()))
+        };
         if !self.already.is_empty() {
             text.push_str(&format!("; {} already in DNN Manager", count(self.already.len())));
         }
@@ -116,7 +122,7 @@ pub fn import_servers(services: &Services, file: &Path) -> Result<ImportSummary,
         let env = Environment { id: new_server_id(n), ..site.env };
         store(services).save_environment(&env).map_err(|e| format!("{name} couldn't be saved: {e}"))?;
         if let Some(password) = site.password.as_deref().filter(|p| !p.is_empty())
-            && let Err(e) = CredentialStore.write(&env.secret_name(), password)
+            && let Err(e) = services.secrets.write(&env.secret_name(), password)
         {
             summary.notes.push(format!("{name}: its password wasn't saved ({e}) - type it in the server."));
         }
@@ -135,7 +141,7 @@ pub fn export_servers(services: &Services, file: &Path, with_passwords: bool) ->
     let servers: Vec<(Environment, Option<String>)> = environments(services, "")?
         .into_iter()
         .map(|env| {
-            let password = if with_passwords { CredentialStore.read(&env.secret_name()) } else { None };
+            let password = if with_passwords { services.secrets.read(&env.secret_name()) } else { None };
             (env, password)
         })
         .collect();
@@ -177,7 +183,12 @@ pub fn read_both(
 }
 
 /// The comparison again from the project and the last comparison's server side - no connection (the watcher).
-pub fn reclassify_local(services: &Services, project_dir: &Path, env: &Environment, last: &[Entry]) -> Result<Vec<Entry>, String> {
+pub fn reclassify_local(
+    services: &Services,
+    project_dir: &Path,
+    env: &Environment,
+    last: &[Entry],
+) -> Result<Vec<Entry>, String> {
     sync::reclassify_local(&deps(services, &env.project, project_dir), env, last, &CancelToken::new())
 }
 
@@ -188,7 +199,13 @@ pub fn cached(services: &Services, project_dir: &Path, env: &Environment) -> Res
 }
 
 /// Starts merging a conflict by hand - an operation; the file's full path.
-pub fn start_merge(services: &Services, project_dir: &Path, env: &Environment, path: &str, op: &mut Operation) -> Result<PathBuf, String> {
+pub fn start_merge(
+    services: &Services,
+    project_dir: &Path,
+    env: &Environment,
+    path: &str,
+    op: &mut Operation,
+) -> Result<PathBuf, String> {
     sync::start_merge(&deps(services, &env.project, project_dir), env, path, op)
 }
 
@@ -199,5 +216,65 @@ pub fn open_for_merge(file: &Path, project_dir: &Path) -> Result<(), String> {
     match ide {
         Some(ide) => dnnm_openwith::open_file_in_ide(ide, file, project_dir),
         None => dnnm_infrastructure::shell::open_folder(file.parent().unwrap_or(project_dir)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dnnm_application::source_control::model::{Auth, EnvironmentKind, Protocol};
+
+    use super::*;
+    use crate::app_data::StandInSystem;
+
+    /// Two FileZilla sites, exported and imported by another DNN Manager, their passwords in the store it was given.
+    #[test]
+    fn servers_go_out_and_come_back_with_their_passwords_only_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixture = dir.path().join("sites.xml");
+        std::fs::write(&fixture, "<appcmd></appcmd>").unwrap();
+        let services = |name: &str| {
+            let system = Arc::new(StandInSystem::default());
+            Services {
+                iis: crate::start::open_iis(Some(&fixture)).unwrap(),
+                db: crate::AppDatabase::new(dir.path().join(name)),
+                settings: Default::default(),
+                secrets: system.clone(),
+                sign_in: system,
+            }
+        };
+        let (first, second, third) = (services("1.db"), services("2.db"), services("3.db"));
+        let env = Environment {
+            id: "server-1".into(),
+            project: String::new(),
+            name: "Fake".into(),
+            kind: EnvironmentKind::Test,
+            protocol: Protocol::Sftp,
+            host: "sftp.invalid".into(),
+            port: 22,
+            user: "tester".into(),
+            auth: Auth::Password,
+            remote_root: "/site".into(),
+            mappings: Vec::new(),
+            ignore: Vec::new(),
+            protected: Vec::new(),
+            backup_remote: true,
+            host_key: None,
+        };
+        save_environment(&first, &env, Some("fake-only")).unwrap();
+        assert!(has_secret(&first, &env));
+        assert!(!has_secret(&second, &env));
+
+        let (with, without) = (dir.path().join("with.xml"), dir.path().join("without.xml"));
+        assert_eq!(export_servers(&first, &with, true).unwrap(), 1);
+        assert_eq!(export_servers(&first, &without, false).unwrap(), 1);
+        assert_eq!(import_servers(&second, &with).unwrap().added, ["Fake"]);
+        assert_eq!(import_servers(&second, &with).unwrap().already, ["Fake"]);
+        assert_eq!(import_servers(&third, &without).unwrap().added, ["Fake"]);
+        assert!(has_secret(&second, &environments(&second, "").unwrap()[0]));
+        assert!(!has_secret(&third, &environments(&third, "").unwrap()[0]));
+
+        delete_environment(&first, &env).unwrap();
+        assert!(!has_secret(&first, &env));
+        assert!(environments(&first, "").unwrap().is_empty());
     }
 }

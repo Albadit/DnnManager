@@ -4,14 +4,14 @@
 //! dictionary (`keyboard.shortcuts{id}`), as `Data/ValueRows.cs` lays them out.
 //!
 //! Ported here because `dnnm-application`'s `Settings` only knows the rows the app reads so far; the projects folder's
-//! rule is `dnnm_system::files::folder_guard::projects_folder_problem`, already ported there.
+//! rule is `dnnm_wiring::prerequisites::projects_folder_problem`, already ported there.
 
 use std::collections::BTreeMap;
 
 use dnnm_application::settings::Settings;
-use dnnm_dnn::upgrades::{DnnUpgradeStep, UpgradeStop, VERSIONS, upgrade_stop_version, upgrade_stops_problem};
-use dnnm_system::files::folder_guard::projects_folder_problem;
-use dnnm_system::prereq::{IisFeature, default_features, is_iis_feature_name};
+use dnnm_wiring::prerequisites::projects_folder_problem;
+use dnnm_wiring::prerequisites::{IisFeature, default_features, is_iis_feature_name};
+use dnnm_wiring::upgrade_path::{DnnUpgradeStep, UpgradeStop, VERSIONS, upgrade_stop_version, upgrade_stops_problem};
 
 /// A value that isn't allowed: `key` is its settings key, e.g. `projects.sitePort` (`SettingsProblem`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,11 +181,7 @@ pub const DEFAULT_RELEASE_SOURCES: [&str; 2] = [
 
 /// The setting's value: its row, or its default ("" for a key without one).
 pub fn value(settings: &Settings, key: &str) -> String {
-    settings
-        .rows()
-        .get(key)
-        .cloned()
-        .unwrap_or_else(|| default_value(key))
+    settings.rows().get(key).cloned().unwrap_or_else(|| default_value(key))
 }
 
 /// A setting's default: from the table - the projects folder's depends on the OS
@@ -544,7 +540,7 @@ pub fn upgrade_path_hint(stops: &[UpgradeStop]) -> String {
     let known = VERSIONS.last().map(DnnUpgradeStep::name).unwrap_or_default();
     let edits: Vec<(&UpgradeStop, _)> =
         stops.iter().filter_map(|s| upgrade_stop_version(&s.version).map(|v| (s, v))).collect();
-    let part = |what: &str, which: &dyn Fn(&UpgradeStop, &dnnm_dnn::version::Version) -> bool| {
+    let part = |what: &str, which: &dyn Fn(&UpgradeStop, &dnnm_wiring::upgrade_path::Version) -> bool| {
         let names: Vec<String> =
             edits.iter().filter(|(s, v)| which(s, v)).map(|(_, v)| DnnUpgradeStep::name(v)).collect();
         (!names.is_empty()).then(|| format!("{what} {}", names.join(", ")))
@@ -802,8 +798,16 @@ pub fn category_of(key: &str) -> Option<Category> {
 }
 
 /// The first problem as the page shows it - "Site port must be…" - with the category it is in.
-pub fn first_problem(settings: &Settings) -> Option<(String, Option<Category>)> {
-    validate(settings).into_iter().next().map(|p| (format!("{} {}", label_of(&p.key), p.message), category_of(&p.key)))
+///
+/// A problem already in the `saved` settings, its value untouched, doesn't count: a fresh install has no database
+/// password yet, and that must not keep the UI scale from being saved.
+pub fn first_problem(settings: &Settings, saved: &Settings) -> Option<(String, Option<Category>)> {
+    let known = validate(saved);
+    let new = |p: &SettingsProblem| !known.contains(p) || value(settings, &p.key) != value(saved, &p.key);
+    validate(settings)
+        .into_iter()
+        .find(new)
+        .map(|p| (format!("{} {}", label_of(&p.key), p.message), category_of(&p.key)))
 }
 
 /// The banner's text when `DNNMANAGER_*` variables are set (`ShowEnvironmentOverrides`); None without them.
@@ -883,14 +887,29 @@ mod tests {
     fn the_first_problem_reads_as_the_page_says_it() {
         let s = settings(&[("projects.sitePort", "70000")]);
         assert_eq!(
-            first_problem(&s),
+            first_problem(&s, &settings(&[])),
             Some(("Site port must be a number between 1 and 65535.".into(), Some(Category::Projects)))
         );
         let s = settings(&[("sqlServer.type", "sqlServer"), ("sqlServer.authentication", "sql")]);
         assert_eq!(
-            first_problem(&s),
+            first_problem(&s, &settings(&[])),
             Some(("Username is required for SQL Server authentication.".into(), Some(Category::Sql)))
         );
+    }
+
+    #[test]
+    fn a_problem_that_was_there_already_keeps_no_other_setting_from_being_saved() {
+        let fresh = settings(&[("sqlServer.saPassword", "")]);
+        assert_eq!(keys(&fresh), ["sqlServer.saPassword"]);
+        let mut changed = fresh.clone();
+        changed.set("ui.scale", "110");
+        assert_eq!(first_problem(&changed, &fresh), None);
+        // A password taken away, or a second wrong value, is still said.
+        assert!(first_problem(&fresh, &settings(&[])).is_some());
+        let wrong = settings(&[("projects.sitePort", "0")]);
+        changed = wrong.clone();
+        changed.set("projects.sitePort", "70000");
+        assert!(first_problem(&changed, &wrong).is_some());
     }
 
     #[test]
@@ -907,10 +926,10 @@ mod tests {
     fn projects_folder_rules_come_from_the_folder_guard() {
         let s = settings(&[("projects.baseDirectory", r"C:\")]);
         assert_eq!(
-            first_problem(&s).unwrap().0,
+            first_problem(&s, &settings(&[])).unwrap().0,
             r"Projects folder can't be a drive - use a folder of its own, e.g. C:\DNN."
         );
-        assert_eq!(first_problem(&settings(&[("projects.baseDirectory", "DNN")])).unwrap().0, {
+        assert_eq!(first_problem(&settings(&[("projects.baseDirectory", "DNN")]), &settings(&[])).unwrap().0, {
             r"Projects folder must be a full path, e.g. C:\DNN."
         });
     }

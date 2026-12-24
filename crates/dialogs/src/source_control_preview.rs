@@ -5,7 +5,10 @@
 
 use dnnm_ui::px;
 
-use gpui::{ClickEvent, Context, EventEmitter, FontWeight, ListSizingBehavior, SharedString, Window, div, prelude::*, uniform_list};
+use gpui::{
+    ClickEvent, Context, EventEmitter, FontWeight, ListSizingBehavior, SharedString, Window, div, prelude::*,
+    uniform_list,
+};
 
 use dnnm_application::source_control::model::{Environment, EnvironmentKind};
 use dnnm_application::source_control::plan::{Planned, Preview, Step};
@@ -166,7 +169,11 @@ impl Render for PreviewDialog {
                 cx,
             ));
         let destructive = self.preview.destructive();
-        let kind = if destructive && (production || !protected.is_empty()) { ui::ButtonKind::Danger } else { ui::ButtonKind::Primary };
+        let kind = if destructive && (production || !protected.is_empty()) {
+            ui::ButtonKind::Danger
+        } else {
+            ui::ButtonKind::Primary
+        };
         let label = match (self.preview.count(Step::Upload) + self.preview.count(Step::Replace) > 0, destructive) {
             (true, _) => "Deploy",
             (false, true) => "Apply",
@@ -179,7 +186,9 @@ impl Render for PreviewDialog {
                 ui::button("dialog-ok", label, kind, !nothing, cx)
                     .min_w(px(90.0))
                     .tip("Send these files now")
-                    .when(!nothing, |b| b.on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(DialogEvent::Done(()))))),
+                    .when(!nothing, |b| {
+                        b.on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(DialogEvent::Done(()))))
+                    }),
             )
             .child(
                 ui::button("dialog-cancel", "Cancel", ui::ButtonKind::Secondary, true, cx)

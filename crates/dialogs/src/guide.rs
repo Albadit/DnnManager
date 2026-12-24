@@ -7,7 +7,10 @@
 
 use dnnm_ui::px;
 use dnnm_ui::{Icon, IconSize};
-use gpui::{App, Bounds, ClickEvent, Context, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla, KeyBinding, PathBuilder, Pixels, ScrollHandle, SharedString, Window, actions, canvas, div, point, prelude::*};
+use gpui::{
+    App, Bounds, ClickEvent, Context, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla, KeyBinding, PathBuilder,
+    Pixels, ScrollHandle, SharedString, Window, actions, canvas, div, point, prelude::*,
+};
 
 use dnnm_ui::icons::{self, LayoutIcon};
 use dnnm_ui::theme::Theme;
@@ -758,17 +761,37 @@ const SOURCE_CONTROL: GuideStep = GuideStep {
         section(
             "Getting started",
             &[
-                item("GlyphAdd", "Add environment", "A server for the project: its protocol (SFTP, FTPS or FTP), host, user and password (or for SFTP a key file), the site's folder there, and what kind it is - Development to Production."),
-                item("GlyphRefresh", "Refresh", "Reads both sides and compares them. The first time, DNN Manager shows the server's key fingerprint and asks whether to trust it."),
+                item(
+                    "GlyphAdd",
+                    "Add environment",
+                    "A server for the project: its protocol (SFTP, FTPS or FTP), host, user and password (or for SFTP a key file), the site's folder there, and what kind it is - Development to Production.",
+                ),
+                item(
+                    "GlyphRefresh",
+                    "Refresh",
+                    "Reads both sides and compares them. The first time, DNN Manager shows the server's key fingerprint and asks whether to trust it.",
+                ),
             ],
         ),
         section(
             "The letters",
             &[
                 item("GlyphInfo", "M, A", "Modified or added here since the last sync - upload them."),
-                item("GlyphInfo", "I, R", "Changed on the server, or only there - download them. A file only on the server is never deleted because it is missing here."),
-                item("GlyphWarning", "C", "A conflict: both sides changed. Compare them, then keep mine or the server's."),
-                item("GlyphDelete", "D", "Deleted here after a sync. Delete it on the server only if you mean to - DNN Manager asks first."),
+                item(
+                    "GlyphInfo",
+                    "I, R",
+                    "Changed on the server, or only there - download them. A file only on the server is never deleted because it is missing here.",
+                ),
+                item(
+                    "GlyphWarning",
+                    "C",
+                    "A conflict: both sides changed. Compare them, then keep mine or the server's.",
+                ),
+                item(
+                    "GlyphDelete",
+                    "D",
+                    "Deleted here after a sync. Delete it on the server only if you mean to - DNN Manager asks first.",
+                ),
             ],
         ),
         section(
@@ -781,7 +804,9 @@ const SOURCE_CONTROL: GuideStep = GuideStep {
             )],
         ),
     ],
-    tip: Some("Click a file to see the server's copy (left) next to the project's (right); F7 goes to the next change."),
+    tip: Some(
+        "Click a file to see the server's copy (left) next to the project's (right); F7 goes to the next change.",
+    ),
     since: 1,
 };
 
@@ -900,7 +925,7 @@ const SETTINGS: GuideStep = GuideStep {
 /// Which guide the user saw - the `onboarding` area of the `state` table, with the WPF app's keys (`OnboardingState`):
 /// `guideVersion`, `skipped`, `firstVersion`.
 pub mod onboarding {
-    use dnnm_infrastructure::app_db::AppDatabase;
+    use dnnm_application::state::StateStore;
 
     use super::{GUIDE, GuideAtStart, GuideStep, VERSION, at_start};
 
@@ -918,7 +943,7 @@ pub mod onboarding {
     }
 
     /// The state - its defaults where nothing (usable) is saved, as `StateStore.Load` reads it.
-    pub fn load(db: &AppDatabase) -> OnboardingState {
+    pub fn load(db: &dyn StateStore) -> OnboardingState {
         let get = |key: &str| db.state(AREA, key).ok().flatten();
         OnboardingState {
             guide_version: get("guideVersion").and_then(|v| v.trim().parse().ok()).unwrap_or(0),
@@ -928,7 +953,7 @@ pub mod onboarding {
     }
 
     /// Writes `state` - a missing first version has no row, as .NET writes a null.
-    pub fn save(db: &AppDatabase, state: &OnboardingState) -> Result<(), String> {
+    pub fn save(db: &dyn StateStore, state: &OnboardingState) -> Result<(), String> {
         db.set_state(AREA, "guideVersion", &state.guide_version.to_string())?;
         db.set_state(AREA, "skipped", if state.skipped { "true" } else { "false" })?;
         match &state.first_version {
@@ -939,7 +964,7 @@ pub mod onboarding {
 
     /// The guide was left - remembered so it isn't shown again (`SaveGuideSeen`): `skipped` when its result was
     /// [`GuideResult::Skipped`](super::GuideResult::Skipped).
-    pub fn save_guide_seen(db: &AppDatabase, skipped: bool) -> Result<(), String> {
+    pub fn save_guide_seen(db: &dyn StateStore, skipped: bool) -> Result<(), String> {
         let mut state = load(db);
         state.guide_version = VERSION;
         state.skipped = skipped;
@@ -950,7 +975,7 @@ pub mod onboarding {
     /// newer guide added, or nothing. Nothing to show is remembered here; for the others the app opens
     /// [`GuideDialog::welcome`](super::GuideDialog::welcome) or [`GuideDialog::new_steps`](super::GuideDialog::new_steps)
     /// and calls [`save_guide_seen`] with its result (and starts the tour on `GuideResult::Tour`).
-    pub fn guide_at_start(db: &AppDatabase, first_start: bool) -> (GuideAtStart, Vec<&'static GuideStep>) {
+    pub fn guide_at_start(db: &dyn StateStore, first_start: bool) -> (GuideAtStart, Vec<&'static GuideStep>) {
         let state = load(db);
         if state.guide_version >= VERSION {
             return (GuideAtStart::Nothing, Vec::new());
@@ -965,7 +990,7 @@ pub mod onboarding {
     /// Notes the version of the very first start and says whether the user is still on it (`NoteFirstVersion`,
     /// `IsNewUser`): What's new isn't offered - not at the start, in Help, Settings → Help or the command palette -
     /// until the first update.
-    pub fn note_first_version(db: &AppDatabase, first_start: bool, current: &str) -> bool {
+    pub fn note_first_version(db: &dyn StateStore, first_start: bool, current: &str) -> bool {
         let mut state = load(db);
         if first_start && state.first_version.is_none() {
             state.first_version = Some(current.to_string());
@@ -1107,17 +1132,15 @@ impl GuideDialog {
     }
 
     /// The step list on the left: a circle with the number (a tick once seen), the short name.
-    fn render_steps(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_steps(&self, cx: &mut Context<Self>) -> gpui::Div {
         let theme = Theme::get(cx).clone();
         let c = theme.colors;
         div()
-            .id("guide-steps")
             .flex_none()
             .w(px(230.0))
             .h_full()
             .flex()
             .flex_col()
-            .overflow_y_scroll()
             .bg(c.sidebar_bg)
             .border_r_1()
             .border_color(c.card_border)
@@ -1162,9 +1185,7 @@ impl GuideDialog {
                             .border_color(colour)
                             .child(mark),
                     )
-                    .child(
-                        dnnm_ui::one_line(step.short_title),
-                    )
+                    .child(dnnm_ui::one_line(step.short_title))
             })))
     }
 
@@ -1466,13 +1487,11 @@ impl Render for GuideDialog {
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.skip(cx))),
                     )
                     .when(several, |d| {
-                        d.child(
-                            div().text_size(theme.text.caption).text_color(c.text_muted).child(format!(
-                                "Step {} of {}",
-                                self.index + 1,
-                                self.steps.len()
-                            )),
-                        )
+                        d.child(div().text_size(theme.text.caption).text_color(c.text_muted).child(format!(
+                            "Step {} of {}",
+                            self.index + 1,
+                            self.steps.len()
+                        )))
                     }),
             )
             .child(
@@ -1530,15 +1549,18 @@ impl Render for GuideDialog {
                 )
             })
             .child(
-                div().flex().flex_1().min_h_0().when(several, |d| d.child(self.render_steps(cx))).child(
-                    div()
-                        .id("guide-page")
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_y_scroll()
-                        .track_scroll(&self.scroll)
-                        .when_some(step, |d, step| d.child(self.render_page(step, cx))),
-                ),
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .when(several, |d| d.child(dnnm_ui::focus::scroll_area("guide-steps", self.render_steps(cx))))
+                    .child(
+                        dnnm_ui::focus::reveals(div().id("guide-page"), &self.scroll)
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_y_scroll()
+                            .when_some(step, |d, step| d.child(self.render_page(step, cx))),
+                    ),
             )
             .child(bar)
     }
@@ -1548,7 +1570,8 @@ impl Render for GuideDialog {
 mod tests {
     use super::onboarding::*;
     use super::*;
-    use dnnm_infrastructure::app_db::AppDatabase;
+    use dnnm_application::state::StateStore;
+    use dnnm_wiring::AppDatabase;
 
     #[test]
     fn the_guide_has_eight_pages_in_order() {

@@ -1,6 +1,6 @@
 //! The bottom panel's Logs tab (`Controls/LogsView`): a website - DNN Manager's own first, then each IIS site - and
 //! one of its logs (DNN, IIS, Windows event logs, the hosts file, DNN Manager's daily log); the newest lines, followed
-//! as they come. What to read and how is `dnnm_logs`; this is the view.
+//! as they come. What to read and how is `dnnm_wiring::site_logs`; this is the view.
 
 use dnnm_ui::Icon;
 use dnnm_ui::dialog::{SelectLook, SelectRow};
@@ -9,11 +9,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use gpui::{ClickEvent, Context, Entity, FocusHandle, ListAlignment, ListState, MouseButton, SharedString, Task, Window, div, list, prelude::*};
+use gpui::{
+    ClickEvent, Context, Entity, FocusHandle, ListAlignment, ListState, MouseButton, SharedString, Task, Window, div,
+    list, prelude::*,
+};
 
-use dnnm_logs::catalog::{self, SiteLogSource};
-use dnnm_logs::tail::{LogTail, MAX_LINES};
-use dnnm_logs::view::{self as logs, LogLineLevel, LogMenuItem};
+use dnnm_wiring::site_logs::view::{self as logs, LogLineLevel, LogMenuItem};
+use dnnm_wiring::site_logs::{self, INITIAL_LINES, LogTail, MAX_LINES, Match, SiteLogSource, TailUpdate};
 
 use crate::store::{Store, ToastKind};
 use dnnm_ui::theme::Theme;
@@ -74,13 +76,7 @@ impl LogsView {
     }
 
     /// The Find bar's matches to highlight (`current` the one it is on), and whether to scroll to that one.
-    pub fn set_find(
-        &mut self,
-        matches: &[dnnm_logs::search::Match],
-        current: Option<usize>,
-        reveal: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn set_find(&mut self, matches: &[Match], current: Option<usize>, reveal: bool, cx: &mut Context<Self>) {
         let marks = crate::workspace::marks_by_line(matches, current);
         if *self.find_marks != marks {
             self.find_marks = Arc::new(marks);
@@ -118,24 +114,37 @@ impl LogsView {
         matches!(self.site, Some(LogSite::App))
     }
 
-    /// Shows a website's logs - its first log, or DNN Manager's newest log (`ShowSite`).
+    /// Shows a website's logs - its first log, or DNN Manager's newest log (`ShowSite`). Which logs there are is asked
+    /// off the UI thread: IIS says where a site's are.
     pub fn show_site(&mut self, site: LogSite, cx: &mut Context<Self>) {
-        self.menu = None;
         let store = self.store.read(cx);
-        let sources = match &site {
-            LogSite::App => catalog::for_app(&catalog::logs_directory(), &catalog::hosts_file()),
-            LogSite::Site(name) => match store.projects.iter().find(|p| &p.name == name) {
-                Some(p) => {
-                    let iis_logs = store.iis().log_directory(name);
-                    catalog::for_site(p.site.id, &p.directory, &p.site.app_pool, iis_logs.as_deref())
-                }
-                None => Vec::new(),
-            },
+        let iis = store.iis().clone();
+        let project = match &site {
+            LogSite::App => None,
+            LogSite::Site(name) => store.projects.iter().find(|p| &p.name == name).cloned(),
         };
+        let of_app = site == LogSite::App;
         self.site = Some(site);
-        self.sources = sources;
-        let pick = logs::choose(&self.sources, |_| false);
-        self.open(pick, cx);
+        self.sources.clear();
+        self.open(None, cx);
+        // Dropped, and so without effect, when another website or log is chosen meanwhile.
+        self._poll = Some(cx.spawn(async move |this, cx| {
+            let sources = cx
+                .background_executor()
+                .spawn(async move {
+                    match project {
+                        _ if of_app => site_logs::of_app(),
+                        Some(project) => site_logs::of_site(&*iis, &project),
+                        None => Vec::new(),
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |v, cx| {
+                v.sources = sources;
+                let pick = logs::choose(&v.sources, |_| false);
+                v.open(pick, cx);
+            });
+        }));
     }
 
     fn open(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
@@ -152,8 +161,7 @@ impl LogsView {
         };
         let tail = Arc::new(Mutex::new(source.open()));
         self.tail = Some(tail.clone());
-        let path = source.file_path.clone();
-        let size_of = move || path.as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len());
+        let size_of = move || site_logs::file_size(&source);
         self.opened_at = Some(Instant::now());
         // The newest lines off the UI thread, then the new ones every second (two for the hosts file).
         self._poll = Some(cx.spawn(async move |this, cx| {
@@ -161,9 +169,7 @@ impl LogsView {
             let size = size_of.clone();
             let update = cx
                 .background_executor()
-                .spawn(async move {
-                    first.lock().map(|mut t| t.start(dnnm_logs::tail::INITIAL_LINES)).ok().map(|u| (u, size()))
-                })
+                .spawn(async move { first.lock().map(|mut t| t.start(INITIAL_LINES)).ok().map(|u| (u, size())) })
                 .await;
             let Some((update, size)) = update else { return };
             let every = tail.lock().map(|t| t.poll_every()).unwrap_or(std::time::Duration::from_secs(1));
@@ -191,7 +197,7 @@ impl LogsView {
         cx.notify();
     }
 
-    fn add(&mut self, update: dnnm_logs::tail::TailUpdate, size: Option<u64>, cx: &mut Context<Self>) {
+    fn add(&mut self, update: TailUpdate, size: Option<u64>, cx: &mut Context<Self>) {
         self.file_size = size;
         if update.replaced {
             self.lines.clear();
@@ -292,7 +298,16 @@ impl LogsView {
             .flex()
             .items_center()
             .gap(px(8.0))
-            .child(picker("log-site", site_text, sites_open, "Website", site_rows, toggle(Open::Sites), choose_site, cx))
+            .child(picker(
+                "log-site",
+                site_text,
+                sites_open,
+                "Website",
+                site_rows,
+                toggle(Open::Sites),
+                choose_site,
+                cx,
+            ))
             .child(picker("log-source", log_text, logs_open, "Log", log_rows, toggle(Open::Logs), choose_log, cx))
             .when_some(facts, |d, facts| {
                 d.child(
@@ -308,13 +323,13 @@ impl LogsView {
             })
             .when_some(folder, |d, folder| {
                 d.child(
-                    ui::icon_button("log-folder", Icon::Folder, c.text_primary, true, cx)
-                        .tip("Open folder")
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            if let Err(e) = dnnm_infrastructure::shell::open_folder(&folder) {
+                    ui::icon_button("log-folder", Icon::Folder, c.text_primary, true, cx).tip("Open folder").on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            if let Err(e) = dnnm_wiring::desktop::open_folder(&folder) {
                                 this.store.update(cx, |s, cx| s.toast(ToastKind::Error, e, false, cx));
                             }
-                        })),
+                        }),
+                    ),
                 )
             })
     }
@@ -348,7 +363,8 @@ impl LogsView {
     /// The right-click menu over the lines: Copy what is selected, Select all.
     fn text_menu(&mut self, position: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.text_focus);
-        let lines: std::rc::Rc<Vec<SharedString>> = std::rc::Rc::new(self.lines.iter().map(|(t, _)| t.clone()).collect());
+        let lines: std::rc::Rc<Vec<SharedString>> =
+            std::rc::Rc::new(self.lines.iter().map(|(t, _)| t.clone()).collect());
         let os = ui::keys::Os::CURRENT;
         let mac = os == ui::keys::Os::Mac;
         let shortcut = |key: &str| Some(ui::keys::label(os, !mac, false, false, mac, key));
@@ -385,8 +401,7 @@ impl Render for LogsView {
         let hint = match self.current_source() {
             None => Some(logs::CHOOSE_HINT.to_string()),
             Some(source)
-                if self.lines.is_empty()
-                    && self.opened_at.is_some_and(|t| t.elapsed() >= logs::EMPTY_HINT_AFTER) =>
+                if self.lines.is_empty() && self.opened_at.is_some_and(|t| t.elapsed() >= logs::EMPTY_HINT_AFTER) =>
             {
                 Some(logs::empty_hint(source).to_string())
             }
@@ -421,10 +436,16 @@ impl Render for LogsView {
                         .collect()
                 })
                 .unwrap_or_default();
-            div().pad(px(0.0), px(12.0)).text_color(color).child(row_selection.line(i, text.clone(), found, cx)).into_any_element()
+            div()
+                .pad(px(0.0), px(12.0))
+                .text_color(color)
+                .child(row_selection.line(i, text.clone(), found, cx))
+                .into_any_element()
         })
         .size_full();
-        let text_of = move |lines: &std::rc::Rc<Vec<(SharedString, LogLineLevel)>>, i: usize| lines.get(i).map(|(t, _)| t.clone());
+        let text_of = move |lines: &std::rc::Rc<Vec<(SharedString, LogLineLevel)>>, i: usize| {
+            lines.get(i).map(|(t, _)| t.clone())
+        };
         let (press, drag, release, release_out, keys) =
             (selection.clone(), selection.clone(), selection.clone(), selection.clone(), selection.clone());
         let (press_lines, key_lines) = (lines.clone(), lines.clone());
@@ -477,12 +498,7 @@ impl Render for LogsView {
             .gap(px(6.0))
             .child(div().flex_none().pad(px(0.0), px(8.0)).child(header))
             .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .font_family(theme.mono_font.clone())
-                    .text_size(theme.text.caption)
-                    .child(list),
+                div().flex_1().min_h_0().font_family(theme.mono_font.clone()).text_size(theme.text.caption).child(list),
             )
             .when_some(hint, |d, hint| {
                 d.child(

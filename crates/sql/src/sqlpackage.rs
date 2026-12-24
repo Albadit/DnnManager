@@ -154,7 +154,8 @@ pub fn export(
         if r.success() {
             let broken = broken_views(source, cancel)?;
             if !broken.is_empty() {
-                if let Err(e) = leave_out_views(bacpac_path, &broken.iter().map(|(v, _)| v.clone()).collect::<Vec<_>>()) {
+                if let Err(e) = leave_out_views(bacpac_path, &broken.iter().map(|(v, _)| v.clone()).collect::<Vec<_>>())
+                {
                     let _ = std::fs::remove_file(bacpac_path);
                     return Err(format!("The views that don't work couldn't be left out of the BACPAC: {e}"));
                 }
@@ -293,7 +294,9 @@ pub fn import_error(err: &str, out: &str) -> String {
 /// old ToSIC_EAV tables), so the object is broken in the source too and no server will create it.
 fn missing_object_hint(message: &str) -> String {
     let after = |key: &str| message.split_once(key).map(|(_, rest)| rest.trim_start());
-    let (Some(procedure), Some(name)) = (after("Procedure "), after("Invalid object name '")) else { return String::new() };
+    let (Some(procedure), Some(name)) = (after("Procedure "), after("Invalid object name '")) else {
+        return String::new();
+    };
     if !message.starts_with("Msg 208") {
         return String::new();
     }
@@ -341,7 +344,11 @@ fn leave_out_views(path: &Path, views: &[String]) -> Result<(), String> {
     let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
     let mut read = |name: &str| -> Result<String, String> {
         let mut text = String::new();
-        archive.by_name(name).map_err(|e| format!("{name}: {e}"))?.read_to_string(&mut text).map_err(|e| e.to_string())?;
+        archive
+            .by_name(name)
+            .map_err(|e| format!("{name}: {e}"))?
+            .read_to_string(&mut text)
+            .map_err(|e| e.to_string())?;
         Ok(text)
     };
     let model = without_views(&read("model.xml")?, views);
@@ -434,7 +441,9 @@ fn with_model_checksum(origin: &str, model: &str) -> Result<String, String> {
 /// SQL71501 on an object's reference to another (not a user's to a login, which the export can't do without).
 fn unresolved_reference(output: &str) -> bool {
     let lower = output.to_lowercase();
-    output.contains("SQL71501") && lower.contains("unresolved reference to an object") && !lower.contains("reference to login")
+    output.contains("SQL71501")
+        && lower.contains("unresolved reference to an object")
+        && !lower.contains("reference to login")
 }
 
 /// What to do when SqlPackage met a user whose login the exporting one can't see (SQL71501).

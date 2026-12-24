@@ -6,9 +6,12 @@ use std::sync::Arc;
 
 use gpui::{AnyView, AppContext, Context, Entity, SharedString, Subscription, Window};
 
+use dnnm_application::use_cases::app_data::{AppData, Notice, problems_text, reset_settings_outcome};
 use dnnm_dialogs::setting_rules::Category;
-use dnnm_dialogs::settings_page::{Notice, SettingsEvent, SettingsInputs, SettingsPage, SettingsServices, SystemSignIn};
-use dnnm_dialogs::troubleshoot_page::{self as troubleshoot, AppDataCleaner, TroubleshootEvent, TroubleshootPage};
+use dnnm_dialogs::settings_page::{SettingsEvent, SettingsInputs, SettingsPage, SettingsServices};
+use dnnm_dialogs::troubleshoot_page::{self as troubleshoot, TroubleshootEvent, TroubleshootPage};
+use dnnm_wiring::app_data::{self, AppDataCleaner};
+use dnnm_wiring::prerequisites;
 
 use super::Workspace;
 use crate::store::ToastKind;
@@ -120,10 +123,11 @@ impl Workspace {
         }
         self.close_modal_then(window, cx, move |ws, window, cx| {
             let store = ws.store.read(cx);
+            let system = store.services();
             let inputs = SettingsInputs {
                 saved: store.settings.clone(),
                 commands: super::commands::shortcut_commands(),
-                services: SettingsServices::system(),
+                services: SettingsServices::system(system.secrets, system.sign_in),
                 offer_whats_new: !ws.is_new_user(cx),
                 update: ws.update_status.clone(),
             };
@@ -151,7 +155,8 @@ impl Workspace {
         }
         self.close_modal_then(window, cx, |ws, window, cx| {
             let busy = ws.store.read(cx).running_title().map(|t| t.to_string());
-            let page = cx.new(|cx| TroubleshootPage::new(AppDataCleaner::for_current_user(), busy, window, cx));
+            let data = Arc::new(AppDataCleaner::for_current_user(ws.store.read(cx).db()));
+            let page = cx.new(|cx| TroubleshootPage::new(data, busy, window, cx));
             let sub = cx.subscribe_in(&page, window, |ws, page, e: &TroubleshootEvent, window, cx| {
                 ws.troubleshoot_event(page.clone(), e.clone(), window, cx)
             });
@@ -168,7 +173,13 @@ impl Workspace {
         });
     }
 
-    fn settings_event(&mut self, page: Entity<SettingsPage>, e: SettingsEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn settings_event(
+        &mut self,
+        page: Entity<SettingsPage>,
+        e: SettingsEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match e {
             SettingsEvent::Save(next) | SettingsEvent::SaveAtOnce(next) => {
                 let result = match self.store.read(cx).running_title() {
@@ -191,7 +202,7 @@ impl Workspace {
                 let view = cx.new(|cx| dnnm_dialogs::dnn_upgrade_path::DnnUpgradePathDialog::new(stops, window, cx));
                 self.show_dialog(
                     view,
-                    move |ws, stops: Vec<dnnm_dnn::upgrades::path::UpgradeStop>, _, cx| {
+                    move |ws, stops: Vec<dnnm_wiring::upgrade_path::UpgradeStop>, _, cx| {
                         let mut next = ws.store.read(cx).settings.clone();
                         dnnm_dialogs::dnn_upgrade_path::set_upgrade_stops(&mut next, &stops);
                         match ws.store.update(cx, |s, cx| s.save_settings(next, cx)) {
@@ -215,9 +226,8 @@ impl Workspace {
                 let services = self.store.read(cx).services();
                 // The volume's old password adopted: saved through the store, on the UI thread.
                 let (tx, rx) = std::sync::mpsc::channel::<String>();
-                let adopt: AdoptPassword = Arc::new(move |password: &str| {
-                    tx.send(password.to_string()).map_err(|e| e.to_string())
-                });
+                let adopt: AdoptPassword =
+                    Arc::new(move |password: &str| tx.send(password.to_string()).map_err(|e| e.to_string()));
                 let store = self.store.downgrade();
                 let page = page.downgrade();
                 self.store.update(cx, |s, cx| {
@@ -227,20 +237,18 @@ impl Workspace {
                         move |op| {
                             dnnm_wiring::sql_container::setup_sql_container(
                                 &services,
-                                dnnm_wiring::sql_container::SetupSqlContainerRequest {
-                                    adopt_password: Some(adopt),
-                                },
+                                dnnm_wiring::sql_container::SetupSqlContainerRequest { adopt_password: Some(adopt) },
                                 op,
                             )
                         },
                         move |_, cx| {
                             let adopted = rx.try_iter().last();
                             let saved = adopted.and_then(|password| {
-                                let protected = dnnm_system::secrets::protect(&password).ok()?;
+                                let protected = prerequisites::protect(&password).ok()?;
                                 store
                                     .update(cx, |s, cx| {
                                         let mut next = s.settings.clone();
-                                        next.set(dnnm_system::secrets::SA_PASSWORD_KEY, &protected);
+                                        next.set(prerequisites::SA_PASSWORD_KEY, &protected);
                                         s.save_settings(next, cx).ok().map(|_| s.settings.clone())
                                     })
                                     .ok()
@@ -259,7 +267,7 @@ impl Workspace {
                     s.run_then(
                         "Set up IIS".into(),
                         None,
-                        move |op| dnnm_system::prereq::ensure_iis_features(&features, op),
+                        move |op| prerequisites::ensure_iis_features(&features, op),
                         move |_, cx| {
                             let _ = page.update(cx, |p, cx| p.iis_set_up(cx));
                         },
@@ -270,22 +278,29 @@ impl Workspace {
             SettingsEvent::InstallDocker => {
                 let question = "Install Docker Desktop with winget? It downloads about 600 MB, and Windows may ask to enable WSL 2 or to restart afterwards.";
                 let page = page.downgrade();
-                self.ask(question, &["Install Docker Desktop", "Cancel"], false, window, cx, move |ws, choice, _, cx| {
-                    if choice != Some(0) {
-                        return;
-                    }
-                    ws.store.update(cx, |s, cx| {
-                        s.run_then(
-                            "Install Docker Desktop".into(),
-                            None,
-                            |op| dnnm_system::prereq::install_docker_desktop(op.report),
-                            move |_, cx| {
-                                let _ = page.update(cx, |p, cx| p.docker_changed(cx));
-                            },
-                            cx,
-                        )
-                    });
-                });
+                self.ask(
+                    question,
+                    &["Install Docker Desktop", "Cancel"],
+                    false,
+                    window,
+                    cx,
+                    move |ws, choice, _, cx| {
+                        if choice != Some(0) {
+                            return;
+                        }
+                        ws.store.update(cx, |s, cx| {
+                            s.run_then(
+                                "Install Docker Desktop".into(),
+                                None,
+                                |op| prerequisites::install_docker_desktop(op.report),
+                                move |_, cx| {
+                                    let _ = page.update(cx, |p, cx| p.docker_changed(cx));
+                                },
+                                cx,
+                            )
+                        });
+                    },
+                );
             }
             SettingsEvent::EditIisFeatures(features) => {
                 let view = cx.new(|cx| dnnm_dialogs::iis_features::IisFeaturesDialog::new(features, window, cx));
@@ -316,7 +331,9 @@ impl Workspace {
             SettingsEvent::DeleteServer(env) => self.delete_server(page, env, window, cx),
             SettingsEvent::ImportServers => self.import_servers(page, window, cx),
             SettingsEvent::ExportServers => self.export_servers(window, cx),
-            SettingsEvent::Toast(notice, text) => self.store.update(cx, |s, cx| s.toast(toast_kind(notice), text, false, cx)),
+            SettingsEvent::Toast(notice, text) => {
+                self.store.update(cx, |s, cx| s.toast(toast_kind(notice), text, false, cx))
+            }
             SettingsEvent::Error(text) => self.error_dialog(text, window, cx),
         }
     }
@@ -340,12 +357,12 @@ impl Workspace {
             TroubleshootEvent::Close => self.close_modal(window, cx),
             TroubleshootEvent::Restart => self.restart(window, cx),
             TroubleshootEvent::CleanUp { question, kinds } => {
-                self.ask(question, &["Clean up data", "Cancel"], true, window, cx, move |_, choice, window, cx| {
+                self.ask(question, &["Clean up data", "Cancel"], true, window, cx, move |ws, choice, window, cx| {
                     if choice != Some(0) {
                         return;
                     }
                     page.update(cx, |p, cx| p.start_cleaning(cx));
-                    let cleaner = AppDataCleaner::for_current_user();
+                    let cleaner = AppDataCleaner::for_current_user(ws.store.read(cx).db());
                     let page = page.downgrade();
                     cx.spawn_in(window, async move |ws, cx| {
                         let results = cx
@@ -369,26 +386,24 @@ impl Workspace {
                     true,
                     window,
                     cx,
-                    |ws, choice, window, cx| {
+                    move |ws, choice, window, cx| {
                         if choice != Some(0) {
                             return;
                         }
-                        let database = ws.store.read(cx).db().path().to_path_buf();
-                        let new_sa = dnnm_wiring::setup_project::new_sql_password();
-                        if let Err(e) = troubleshoot::reset_settings(&database, &new_sa) {
-                            ws.error_dialog(format!("The settings could not be reset: {e}"), window, cx);
-                            return;
-                        }
-                        let problems = troubleshoot::forget_secrets_and_start(
-                            &dnnm_system::secrets::CredentialStore,
-                            &SystemSignIn,
-                        );
-                        ws.store.update(cx, |s, cx| s.reload_settings(cx));
-                        ws.settings_changed(window, cx);
-                        match troubleshoot::reset_settings_outcome(&problems) {
-                            (Notice::Error, text) => ws.error_dialog(text, window, cx),
-                            (notice, text) => ws.store.update(cx, |s, cx| s.toast(toast_kind(notice), text, false, cx)),
-                        }
+                        ws.reset(page, app_data::reset_settings, window, cx, |ws, result, window, cx| {
+                            let problems = match result {
+                                Ok(problems) => problems,
+                                Err(e) => return ws.error_dialog(e, window, cx),
+                            };
+                            ws.store.update(cx, |s, cx| s.reload_settings(cx));
+                            ws.settings_changed(window, cx);
+                            match reset_settings_outcome(&problems) {
+                                (Notice::Error, text) => ws.error_dialog(text, window, cx),
+                                (notice, text) => {
+                                    ws.store.update(cx, |s, cx| s.toast(toast_kind(notice), text, false, cx))
+                                }
+                            }
+                        });
                     },
                 );
             }
@@ -399,34 +414,47 @@ impl Workspace {
                     true,
                     window,
                     cx,
-                    |ws, choice, window, cx| {
+                    move |ws, choice, window, cx| {
                         if choice != Some(0) {
                             return;
                         }
                         // The workspace isn't saved over what the reset removes.
                         ws.keep_workspace = false;
-                        let new_sa = dnnm_wiring::setup_project::new_sql_password();
-                        let result = troubleshoot::factory_reset(
-                            &AppDataCleaner::for_current_user(),
-                            &new_sa,
-                            &dnnm_system::secrets::CredentialStore,
-                            &SystemSignIn,
-                        );
-                        match result {
+                        ws.reset(page, app_data::factory_reset, window, cx, |ws, result, window, cx| match result {
                             Err(e) => {
                                 ws.keep_workspace = true;
                                 ws.error_dialog(e, window, cx);
                             }
                             Ok(problems) if !problems.is_empty() => {
-                                let text = troubleshoot::problems_text("DNN Manager is reset, except:", &problems);
+                                let text = problems_text("DNN Manager is reset, except:", &problems);
                                 ws.ask(text, &["OK"], false, window, cx, |ws, _, window, cx| ws.restart(window, cx));
                             }
                             Ok(_) => ws.restart(window, cx),
-                        }
+                        });
                     },
                 );
             }
         }
+    }
+
+    /// Runs a reset off the UI thread - it deletes files and asks Windows' task scheduler - then `done` with how it
+    /// went; the page's buttons wait meanwhile.
+    fn reset(
+        &mut self,
+        page: Entity<TroubleshootPage>,
+        work: fn(&dnnm_wiring::Services) -> Result<Vec<String>, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        done: impl FnOnce(&mut Workspace, Result<Vec<String>, String>, &mut Window, &mut Context<Workspace>) + 'static,
+    ) {
+        page.update(cx, |p, cx| p.set_resetting(true, cx));
+        let services = self.store.read(cx).services();
+        cx.spawn_in(window, async move |ws, cx| {
+            let result = cx.background_executor().spawn(async move { work(&services) }).await;
+            let _ = page.update(cx, |p, cx| p.set_resetting(false, cx));
+            let _ = ws.update_in(cx, |ws, window, cx| done(ws, result, window, cx));
+        })
+        .detach();
     }
 
     /// Saved settings put to work beyond the store: the shortcuts, New project's defaults.
@@ -446,17 +474,8 @@ impl Workspace {
             if ws.keep_workspace {
                 ws.save_workspace(window, cx);
             }
-            // `--after <pid>`: the new DNN Manager waits for this one to end before anything else - else it would find it
-            // running and only bring its window forward.
-            let started = std::env::current_exe().and_then(|exe| {
-                std::process::Command::new(exe)
-                    .arg(crate::AFTER_ARGUMENT)
-                    .arg(std::process::id().to_string())
-                    .args(std::env::args_os().skip(1))
-                    .spawn()
-            });
-            match started {
-                Ok(_) => cx.quit(),
+            match dnnm_wiring::start::start_again() {
+                Ok(()) => cx.quit(),
                 Err(e) => {
                     ws.keep_workspace = true;
                     ws.error_dialog(format!("DNN Manager couldn't restart: {e}"), window, cx);
@@ -468,13 +487,20 @@ impl Workspace {
             return;
         };
         let question = format!("'{running}' is still running. Cancel it and restart DNN Manager?");
-        self.ask(question, &["Cancel it and restart", "Keep running"], true, window, cx, move |ws, choice, window, cx| {
-            if choice == Some(0) {
-                ws.store.update(cx, |s, cx| s.cancel_operation(cx));
-                go(ws, window, cx);
-            } else {
-                ws.keep_workspace = true;
-            }
-        });
+        self.ask(
+            question,
+            &["Cancel it and restart", "Keep running"],
+            true,
+            window,
+            cx,
+            move |ws, choice, window, cx| {
+                if choice == Some(0) {
+                    ws.store.update(cx, |s, cx| s.cancel_operation(cx));
+                    go(ws, window, cx);
+                } else {
+                    ws.keep_workspace = true;
+                }
+            },
+        );
     }
 }

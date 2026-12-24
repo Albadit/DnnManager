@@ -3,33 +3,84 @@
 How DNN Manager is built: its crates, how the window stays current, how IIS and SQL Server are reached, the data it
 keeps, and the decisions behind them. Setting up and the coding rules: [development.md](development.md).
 
-## Crates and layers
+## Five layers
 
-The layers are crate dependencies, so the compiler enforces them:
+DNN Manager follows the Common Ground layers, taken as responsibilities, not as machines: it is one desktop program,
+so a layer is a set of crates and a contract is a Rust trait or a function - no services over a network, no message
+bus, no API gateway. Each piece of data has one owner, the rules can be tested without a window or a system, and the
+window can change without touching either.
+
+| Layer | Crates | What belongs there | What doesn't |
+|---|---|---|---|
+| **Interaction** | `dnnmanager` (`crates/app`), `dnnm-dialogs`, `dnnm-ui`, `dnnm-terminal`, `dnnm-tray` | GPUI views, controls, keyboard, what is shown and asked | Files, SQL, processes, network; rules about projects |
+| **Process** | `dnnm-application` | The use cases with their steps, questions and undo; the settings' model; the traits everything below keeps (`IisManager`, `StateStore`, `SecretStore`, `RemoteFs`, …) | GPUI, Windows, SQL Server, `dnnmanager.db` |
+| **Integration** | `dnnm-wiring`, `dnnm-remote` | Each use case joined to its real adapters; one entry point per task for the window; SFTP and FTP | Rules, texts the user reads about a rule |
+| **Services** | `dnnm-sql`, `dnnm-dnn`, `dnnm-system`, `dnnm-keepwarm`, `dnnm-logs`, `dnnm-openwith`, `dnnm-diagnostics` | One subsystem each, usable alone | Each other (one exception below), the window |
+| **Data** | `dnnm-domain`, `dnnm-infrastructure` | The records and their rules; `dnnmanager.db`, web.config, IIS's configuration, paths | Everything above |
 
 ```mermaid
 flowchart TD
-    A["dnnmanager (crates/app)<br/>the window, Projects page, store<br/>composition root: main.rs"]
-    W["dnnm-wiring<br/>Services: each use case with<br/>its real adapters"]
-    G["dnnm-dialogs<br/>dialogs, New project, Settings,<br/>Troubleshoot, guide, tour"]
-    U["dnnm-ui<br/>theme, controls, menu, text field"]
-    B["dnnm-application<br/>use cases, operation and undo,<br/>traits, settings model"]
-    I["adapters: infrastructure, sql, dnn,<br/>system, keepwarm, logs, terminal,<br/>openwith, diagnostics, tray, remote"]
-    D["dnnm-domain<br/>records and rules"]
+    subgraph Interaction
+        A["dnnmanager<br/>window, Projects page, store"]
+        G["dnnm-dialogs<br/>dialogs and pages"]
+        U["dnnm-ui, dnnm-terminal, dnnm-tray"]
+    end
+    subgraph Integration
+        W["dnnm-wiring<br/>Services: use cases with their real adapters"]
+        R["dnnm-remote<br/>SFTP, FTP"]
+    end
+    subgraph Process
+        B["dnnm-application<br/>use cases, operation and undo, traits, settings"]
+    end
+    subgraph Services
+        S["sql, dnn, system, keepwarm,<br/>logs, openwith, diagnostics"]
+    end
+    subgraph Data
+        I["dnnm-infrastructure<br/>dnnmanager.db, web.config, IIS"]
+        D["dnnm-domain<br/>records and rules"]
+    end
+    A --> G --> U
     A --> W
-    A --> G
-    A --> U
-    G --> U
+    G --> W
+    W --> R
     W --> B
+    W --> S
     W --> I
-    G --> B
+    S --> B
+    S --> I
+    R --> B
     I --> B
     B --> D
 ```
 
-The use cases (`dnnm-application`) know only traits; `dnnm-wiring` hands each one its real adapters, so the app runs
-`wiring::<use case>(&services, request, op)` as an operation. How a use case, its wiring and its dialog are laid out:
-[development.md](development.md#where-code-goes).
+An arrow is "may use". The services and the data adapters point **at** the process layer because they keep its
+traits; it knows none of them. So the use cases are tested with stand-ins, and the window reaches the system only
+through `wiring::<name>(&services, …)`.
+
+The compiler keeps a crate from using what its `Cargo.toml` doesn't list;
+[`crates/wiring/tests/architecture.rs`](../crates/wiring/tests/architecture.rs) keeps the `Cargo.toml`s to the table.
+It fails when a crate gets a dependency that isn't in its list, when a crate of the window lists a library of the
+lower layers (`rusqlite`, `tiberius`, `ureq`, `russh`, `suppaftp`, `windows`), and when its source opens a file, starts
+a program or a socket. A new dependency between crates is a decision: change the list there and say why here.
+
+| Exception | Why |
+|---|---|
+| `dnnm-openwith` uses `dnnm-sql` and `dnnm-system` | SSMS opens with a site's connection, and an editor is started only from a folder that only administrators can change |
+| `dnnm-ui` uses `dnnm-application` | The theme and the density are settings; their types are the settings model's |
+
+How a use case, its wiring and its dialog are laid out: [development.md](development.md#where-code-goes).
+
+### How the layers talk
+
+- **Window → system**: the window calls a `dnnm-wiring` function on the background executor (a read) or as an
+  operation on a thread of its own (a change). Never on the UI thread: everything in `dnnm-wiring` may block.
+- **System → window**: an operation's lines, facts and questions are streamed to `Store`; views observe `Store` or
+  subscribe to a dialog's events. A view never holds another view's state.
+- **Errors** are finished sentences (`Result<_, String>`) by the time they leave the wiring: what went wrong and,
+  where there is one, what to do. The window shows them as they are.
+- **Secrets** go through the `SecretStore` trait in `Services`; the stand-in IIS has one in memory.
+
+### Where in the window
 
 | Where | What |
 |---|---|
@@ -161,10 +212,10 @@ the earlier C# (WPF) versions, so an installation keeps its settings:
 | DNN version from the file version of `bin\DotNetNuke.dll` | Rust can't read a .NET assembly version without a metadata parser; DNN's builds set both versions alike. A hand-built DLL whose versions differ would show its file version. |
 | An https binding "has a certificate" when IIS's config notes a `certificateHash` | The certificate bound in http.sys isn't in the config; this only orders which address Open site prefers. |
 | Numbers in the user's Windows separators (`locale.rs`) | .NET formats in the current culture: `RAM 25,59 GB` on a Dutch Windows. |
-| The fixture refuses what changes things | It points at real site folders and the real `dnnmanager.db`: an operation run there would change them. |
+| The fixture refuses what changes things | It points at real site folders: an operation run there would change them. Passwords and the sign-in task are kept in memory, and `DNNMANAGER_GPUI_DATA` gives it a data folder of its own. |
 | Check for Updates doesn't install | The release has a package per system (.msi, .dmg, .deb); the user installs the newer one. |
 | One version for every crate and the packages | `Cargo.toml`'s `[workspace.package] version` (and `Packager.toml`'s); the release refuses a tag that doesn't match. |
-| The table is a set of divs, not a virtualised list | Expanded rows have their own height; a PC has tens of sites, not thousands. |
+| The table's rows are a `gpui::list` | Only the rows in sight are laid out, and expanded rows keep their own height. As plain divs, 300 sites took 0.4 s a key. |
 
 ### By subsystem
 
@@ -193,5 +244,5 @@ Each is also said in a comment where it is made.
 | `app` | The tray hides the window with `ShowWindow(SW_HIDE)` on the GPUI window's HWND | GPUI has no hide |
 | `ui` | Esc empties only search boxes; in every other field it closes what the field is in | A dialog closes on Esc as people expect |
 | `dialogs` | The tour's dimmed area is four rectangles (square corners round the part); the tray uses Windows' own menu | GPUI has no clip paths |
-| `dialogs` | Settings → Repositories is one field per URL; UI scale is saved but not applied | No multi-line text box; GPUI has no zoom |
+| `dialogs` | Settings → Repositories is one field per URL | No multi-line text box |
 

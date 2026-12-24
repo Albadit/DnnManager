@@ -9,14 +9,11 @@ publish.workspace = true
 [dependencies]
 dnnm-domain.workspace = true
 dnnm-application.workspace = true
-dnnm-infrastructure.workspace = true
-# Settings and Troubleshoot (settings_page.rs, troubleshoot_page.rs): secrets, sign-in task, IIS features, Docker,
-# connection tests, the upgrade path, the terminal's shells; rusqlite for Clean up data's tables.
-dnnm-dnn = { path = "../dnn" }
-dnnm-sql = { path = "../sql" }
-dnnm-system = { path = "../system" }
+# The system, for what Settings, About and the upgrade path file ask of it - never an adapter crate
+# (crates/wiring/tests/architecture.rs).
+dnnm-wiring = { path = "../wiring" }
+# The terminal's shells, for Settings.
 dnnm-terminal = { path = "../terminal" }
-rusqlite.workspace = true
 dnnm-ui = { path = "../ui" }
 gpui = "0.2.2"
 # The Open dialog's owner window (file_prompt.rs).

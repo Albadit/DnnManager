@@ -17,7 +17,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, SharedString, Subscription, Task, Window, div, prelude::*};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, SharedString,
+    Subscription, Task, Window, div, prelude::*,
+};
 
 use dnnm_application::iis::IisSiteRuntime;
 use dnnm_application::operation::CancelToken;
@@ -36,8 +39,8 @@ use dnnm_ui::{self as ui, ButtonKind, Pad, Tip as _};
 use crate::host_password::{PasswordField, PasswordFieldChanged};
 
 /// The cultures DNN's installer offers, and the site templates its package ships (`DnnAccountRules`).
-pub const LANGUAGES: [&str; 6] = dnnm_dnn::install::LANGUAGES;
-pub const TEMPLATES: [&str; 2] = dnnm_dnn::install::TEMPLATES;
+pub const LANGUAGES: [&str; 6] = dnnm_wiring::prerequisites::LANGUAGES;
+pub const TEMPLATES: [&str; 2] = dnnm_wiring::prerequisites::TEMPLATES;
 
 /// A database that couldn't be asked is asked again this often (`AskAgainAfter`).
 pub const ASK_AGAIN_AFTER: Duration = Duration::from_secs(10);
@@ -1458,9 +1461,10 @@ fn card_title(title: &'static str, cx: &App) -> Div {
     div().text_size(theme.text.heading).font_weight(FontWeight::SEMIBOLD).child(title)
 }
 
-/// Parts one under the other, `gap` apart, as wide as their parent.
+/// Parts one under the other, `gap` apart, as wide as their parent. `min_w_0`: else a long error in one card, measured
+/// on one line, makes the page lay its columns out again and every box in the others shrinks to its text.
 fn stack(gap: f32) -> Div {
-    div().w_full().flex().flex_col().gap(px(gap))
+    div().w_full().min_w_0().flex().flex_col().gap(px(gap))
 }
 
 /// A field: its label (`FieldLabel`, muted) 4 above its box.
@@ -1610,9 +1614,7 @@ impl Render for SetupPage {
         let still_needed = ready.still_needed();
 
         let page = div()
-            .id("setup-page")
             .size_full()
-            .overflow_y_scroll()
             .track_focus(&self.focus)
             .text_size(theme.text.body)
             .text_color(c.text_primary)
@@ -2037,7 +2039,7 @@ impl Render for SetupPage {
 
         // Centred at most 860 wide: a row that gives the column a definite width, so its text wraps (auto margins
         // don't).
-        page.child(div().flex().justify_center().w_full().child(column))
+        ui::focus::scroll_area("setup-page", page.child(div().flex().justify_center().w_full().child(column)))
     }
 }
 
@@ -2050,7 +2052,9 @@ pub fn lock_reason(windows: bool, running: Option<&str>) -> Option<String> {
                 .into(),
         );
     }
-    running.map(|title| format!("{title} is running - this page opens again when it is done. The panel below shows each step."))
+    running.map(|title| {
+        format!("{title} is running - this page opens again when it is done. The panel below shows each step.")
+    })
 }
 
 #[cfg(test)]

@@ -9,25 +9,28 @@
 //! error dialog and a toast. Import… and Export… ask for the file through GPUI's own Windows file dialogs (the app's
 //! OS dialog): they have no file-type filter, so the title says it is a `.json` and the export suggests its name.
 
-use dnnm_ui::px;
 use dnnm_ui::Icon;
-use gpui::{AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription, Window, div, prelude::*};
+use dnnm_ui::px;
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString,
+    Subscription, Window, div, prelude::*,
+};
 
 use dnnm_application::settings::Settings;
-use dnnm_dnn::upgrades::{
-    DnnPathVersion, DnnRequirementKind, DnnUpgradeStep, NET_FRAMEWORK_CHOICES, SOURCE, SQL_SERVER_CHOICES, STEPS,
-    UpgradeStop, VERSIONS, edits_for, is_manual, net_framework_name, path_with, sql_server_name, upgrade_stop_version,
-    upgrade_stops_problem,
-};
-use dnnm_dnn::version::Version;
 use dnnm_ui::dialog::{self, DialogEvent};
 use dnnm_ui::text_input::{TextChanged, TextInput};
 use dnnm_ui::theme::Theme;
 use dnnm_ui::{self as ui, Pad, Tip};
+use dnnm_wiring::upgrade_path::Version;
+use dnnm_wiring::upgrade_path::{
+    DnnPathVersion, DnnRequirementKind, DnnUpgradeStep, NET_FRAMEWORK_CHOICES, SOURCE, SQL_SERVER_CHOICES, STEPS,
+    UpgradeStop, VERSIONS, edits_for, is_manual, net_framework_name, path_with, sql_server_name, upgrade_stop_version,
+    upgrade_stops_problem,
+};
 
 /// "No new minimum".
 const NO_NEW_MINIMUM: i32 = 0;
-const MAX_NOTE: usize = dnnm_dnn::upgrades::MAX_UPGRADE_STOP_NOTE;
+const MAX_NOTE: usize = dnnm_wiring::upgrade_path::MAX_UPGRADE_STOP_NOTE;
 
 /// The columns of a row (`VersionWidth`, `MinimumWidth`, `RemoveWidth`); the note takes the rest.
 const VERSION_WIDTH: f32 = 90.0;
@@ -206,6 +209,7 @@ pub fn not_saved(error: &str) -> String {
 pub mod path_file {
     use std::path::Path;
 
+    use dnnm_wiring::desktop::{read_text_file, write_text_file};
     use serde_json::Value;
 
     use super::*;
@@ -242,17 +246,11 @@ pub mod path_file {
     }
 
     pub fn write(file: &Path, path: &[DnnPathVersion]) -> Result<(), String> {
-        std::fs::write(file, to_json(path)).map_err(|e| e.to_string())
+        write_text_file(file, &to_json(path))
     }
 
     pub fn read(file: &Path) -> Result<Vec<DnnPathVersion>, String> {
-        let size = std::fs::metadata(file).map_err(|e| e.to_string())?.len();
-        if size > MAX_BYTES {
-            return Err("it is too big to be an upgrade path.".into());
-        }
-        let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(&bytes);
-        parse(text.trim_start_matches('\u{feff}'))
+        parse(&read_text_file(file, MAX_BYTES, "it is too big to be an upgrade path.")?)
     }
 
     /// The path in `json`, oldest first - with the versions this DNN Manager lists that the one which wrote it didn't
@@ -343,7 +341,7 @@ pub mod path_file {
             let later: Vec<DnnPathVersion> = VERSIONS
                 .iter()
                 .filter(|v| **v > known_up_to && path.iter().all(|p| p.version != **v))
-                .map(|v| dnnm_dnn::upgrades::listed(*v))
+                .map(|v| dnnm_wiring::upgrade_path::listed(*v))
                 .collect();
             path.extend(later);
         }
@@ -606,8 +604,7 @@ impl DnnUpgradePathDialog {
         if check(&self.values(cx)).path.is_none() {
             return;
         }
-        let documents = dnnm_infrastructure::paths::app_data_directory();
-        let start = documents.parent().map(std::path::Path::to_path_buf).unwrap_or(documents);
+        let start = dnnm_wiring::desktop::documents_folder();
         let chosen = cx.prompt_for_new_path(&start, Some(EXPORT_NAME));
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(file))) = chosen.await {
@@ -636,7 +633,8 @@ impl DnnUpgradePathDialog {
         let open = self.open == Some((index, which));
         let key = if which == Minimum::NetFramework { "net" } else { "sql" };
         let shown = choices.iter().find(|c| c.0 == value).map(|c| c.1.clone()).unwrap_or_default();
-        let options = choices.iter().map(|(choice, label)| (SharedString::from(label.clone()), *choice == value)).collect();
+        let options =
+            choices.iter().map(|(choice, label)| (SharedString::from(label.clone()), *choice == value)).collect();
         let values: Vec<_> = choices.iter().map(|c| c.0).collect();
         let toggle = cx.listener(move |this, open: &bool, _, cx| {
             let Some(at) = this.ids.iter().position(|x| *x == id) else { return };
@@ -661,7 +659,15 @@ impl DnnUpgradePathDialog {
             .id(SharedString::from(format!("{key}-{id}")))
             .w(px(170.0))
             .when_some(tip.clone(), |d, tip| d.tip(tip))
-            .child(dialog::select(SharedString::from(format!("{key}-{id}-box")), shown, open, options, toggle, choose, cx))
+            .child(dialog::select(
+                SharedString::from(format!("{key}-{id}-box")),
+                shown,
+                open,
+                options,
+                toggle,
+                choose,
+                cx,
+            ))
             .into_any_element()
     }
 
@@ -759,7 +765,7 @@ impl Render for DnnUpgradePathDialog {
         let stack = |gap: f32| div().w_full().flex().flex_col().gap(px(gap));
         let source = div().child(ui::link("upgrade-path-source", "Open DNN's suggested upgrade path", cx).on_click(
             cx.listener(|_, _: &ClickEvent, _, cx| {
-                if let Err(e) = dnnm_infrastructure::shell::open_url(SOURCE) {
+                if let Err(e) = dnnm_wiring::desktop::open_url(SOURCE) {
                     cx.emit(PathDialogEvent::Error(e));
                 }
             }),
@@ -802,9 +808,7 @@ impl Render for DnnUpgradePathDialog {
                     )
                     .child(
                         ui::link("reset-path", "Reset to DNN Manager's path", cx)
-                            .tip(
-                                "The path as DNN Manager came with it - every change made here undone",
-                            )
+                            .tip("The path as DNN Manager came with it - every change made here undone")
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fill(&path_with(&[]), cx))),
                     ),
             );

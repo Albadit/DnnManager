@@ -11,7 +11,11 @@ use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 
-use gpui::{AnyElement, AnyView, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Subscription, Window, anchored, deferred, div, prelude::*};
+use gpui::{
+    AnyElement, AnyView, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla,
+    KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Subscription, Window, anchored, deferred,
+    div, prelude::*,
+};
 
 use crate::session::TerminalSession;
 use crate::shells::{Shells, TerminalShell};
@@ -91,6 +95,8 @@ pub struct TerminalPanelView {
     selected: Option<usize>,
     next_id: usize,
     list_focus: FocusHandle,
+    /// The list's scroll: the arrow keys keep the terminal they choose in view.
+    list_scroll: gpui::ScrollHandle,
     renaming: Option<(usize, String)>,
     menu: Option<Menu>,
     shells: Shells,
@@ -119,6 +125,7 @@ impl TerminalPanelView {
             next_id: 0,
             // A tab stop: Tab reaches the list, then its keys (`list_key_down`) work it.
             list_focus: cx.focus_handle().tab_stop(true),
+            list_scroll: gpui::ScrollHandle::new(),
             renaming: None,
             menu: None,
             shells_button: Default::default(),
@@ -316,6 +323,7 @@ impl TerminalPanelView {
             let tab = self.tabs.remove(from);
             self.tabs.insert(to, tab);
             self.selected = Some(to);
+            self.list_scroll.scroll_to_item(to);
             cx.notify();
         }
     }
@@ -356,7 +364,10 @@ impl TerminalPanelView {
                     cx.notify();
                 }
                 _ => {
-                    if let Some(typed) = keystroke.key_char.as_deref().filter(|_| !modifiers.control && !modifiers.alt && !modifiers.platform)
+                    if let Some(typed) = keystroke
+                        .key_char
+                        .as_deref()
+                        .filter(|_| !modifiers.control && !modifiers.alt && !modifiers.platform)
                         && text.chars().count() + typed.chars().count() <= MAX_TITLE
                     {
                         text.push_str(typed);
@@ -381,10 +392,12 @@ impl TerminalPanelView {
             "enter" => self.focus_terminal(window, cx),
             "up" if selected > 0 => {
                 self.selected = Some(selected - 1);
+                self.list_scroll.scroll_to_item(selected - 1);
                 cx.notify();
             }
             "down" if selected + 1 < self.tabs.len() => {
                 self.selected = Some(selected + 1);
+                self.list_scroll.scroll_to_item(selected + 1);
                 cx.notify();
             }
             _ => return,
@@ -481,6 +494,7 @@ impl TerminalPanelView {
             .gap(px(1.))
             .p(px(4.))
             .overflow_y_scroll()
+            .track_scroll(&self.list_scroll)
             .font_family(colors.font.clone())
             .text_size(colors.body_size);
         for (index, tab) in self.tabs.iter().enumerate() {
@@ -506,7 +520,9 @@ impl TerminalPanelView {
                     .child(format!("{text}|")),
                 // Clamped to one line rather than `truncate()`: GPUI keeps the first size it measures for text that doesn't wrap,
                 // so that only clipped it in a narrow list (dnnm-ui's `one_line` does the same).
-                None => div().flex_1().min_w_0().overflow_hidden().line_clamp(1).text_ellipsis().child(tab.title.clone()),
+                None => {
+                    div().flex_1().min_w_0().overflow_hidden().line_clamp(1).text_ellipsis().child(tab.title.clone())
+                }
             };
             let row = div()
                 .id(("terminal-tab", id))
@@ -542,7 +558,13 @@ impl TerminalPanelView {
                         .flex_1()
                         .min_w_0()
                         .gap(px(8.))
-                        .child(gpui::svg().path(colors.icons.shell.clone()).size(px(ICON_SIZE)).flex_none().text_color(colors.log_muted))
+                        .child(
+                            gpui::svg()
+                                .path(colors.icons.shell.clone())
+                                .size(px(ICON_SIZE))
+                                .flex_none()
+                                .text_color(colors.log_muted),
+                        )
                         .child(name),
                 )
                 .child(
@@ -594,7 +616,11 @@ impl TerminalPanelView {
                     administrator = administrator.child(self.shell_item(shell, format!("    {}", shell.name), cx));
                 }
                 let line = div().h(px(1.)).bg(colors.card_border);
-                (*position, *corner, vec![user.into_any_element(), line.into_any_element(), administrator.into_any_element()])
+                (
+                    *position,
+                    *corner,
+                    vec![user.into_any_element(), line.into_any_element(), administrator.into_any_element()],
+                )
             }
             Menu::Tab(id, position) => {
                 let id = *id;
@@ -816,36 +842,36 @@ impl Render for Tip {
         });
         let measured = self.size.clone();
         let card = div()
-                .relative()
-                .max_w(px(520.))
-                .pad(px(4.), px(8.))
-                .rounded(px(4.))
-                .border_1()
-                .border_color(colors.card_border)
-                .bg(colors.card_bg)
-                .shadow_md()
-                .text_size(colors.caption_size)
-                .text_color(colors.text_primary)
-                .font_family(colors.font.clone())
-                .children(lines)
-                .child(
-                    gpui::canvas(
-                        move |b, _, cx| {
-                            if measured.get() != Some(b.size) {
-                                measured.set(Some(b.size));
-                                // Drawn again with it, once this frame is done (a refresh asked for while drawing is
-                                // dropped).
-                                let this = this.clone();
-                                cx.defer(move |cx| {
-                                    this.update(cx, |_, cx| cx.notify()).ok();
-                                });
-                            }
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .inset_0(),
-                );
+            .relative()
+            .max_w(px(520.))
+            .pad(px(4.), px(8.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(colors.card_border)
+            .bg(colors.card_bg)
+            .shadow_md()
+            .text_size(colors.caption_size)
+            .text_color(colors.text_primary)
+            .font_family(colors.font.clone())
+            .children(lines)
+            .child(
+                gpui::canvas(
+                    move |b, _, cx| {
+                        if measured.get() != Some(b.size) {
+                            measured.set(Some(b.size));
+                            // Drawn again with it, once this frame is done (a refresh asked for while drawing is
+                            // dropped).
+                            let this = this.clone();
+                            cx.defer(move |cx| {
+                                this.update(cx, |_, cx| cx.notify()).ok();
+                            });
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            );
         let origin = match (self.of.get(), self.size.get()) {
             (Some(of), Some(size)) => {
                 let (gap, window_size) = (px(4.), window.viewport_size());

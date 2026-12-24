@@ -4,7 +4,7 @@
 //! dropped. What changes the system - Set up docker-compose, Install Docker Desktop, Set up IIS - is the app's
 //! operation, asked for with an event.
 //!
-//! Deviation: the IIS features' states come from `dnnm_system::prereq::get_iis_feature_states`, which reads a feature
+//! Deviation: the IIS features' states come from `dnnm_wiring::prerequisites::get_iis_feature_states`, which reads a feature
 //! it got no answer for as not enabled - so a feature shows Missing where the WPF app says Unknown, and the summary
 //! never says the features couldn't be read.
 
@@ -15,15 +15,15 @@ use std::collections::BTreeMap;
 use gpui::{AnyElement, App, ClickEvent, ClipboardItem, Context, Div, FontWeight, Hsla, SharedString, div, prelude::*};
 
 use dnnm_application::settings::Settings;
-use dnnm_sql::{CheckOutcome, DatabaseCheckReport, DockerStatus};
-use dnnm_system::prereq::IisFeature;
-use dnnm_system::secrets::names;
+use dnnm_application::use_cases::app_data::{Notice, secret_names as names};
 use dnnm_ui::theme::Theme;
 use dnnm_ui::{self as ui, ButtonKind, Pad, Tip, icons};
+use dnnm_wiring::prerequisites::IisFeature;
+use dnnm_wiring::prerequisites::{CheckOutcome, DatabaseCheckReport, DockerStatus};
 
 use crate::setting_rules::{iis_features, value};
 use crate::settings_form::{CONTAINER, LOCAL_DB_FILE, container_user, database_on_server, docker_options, uses_login};
-use crate::settings_page::{ENGINE_POLL, Notice, SettingsEvent, SettingsPage, hint, off_thread};
+use crate::settings_page::{ENGINE_POLL, SettingsEvent, SettingsPage, hint, off_thread};
 
 // ─── Database server ──────────────────────────────────────────────────────
 

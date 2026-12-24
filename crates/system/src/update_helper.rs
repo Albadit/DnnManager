@@ -463,7 +463,10 @@ fn run_msi(plan: &UpdatePlan, starter: &dyn Starter, log: &HelperLog) -> Option<
             break code;
         }
         waited += SETUP_NOTICE.as_secs() / 60;
-        log.write(&format!("The installer is still running after {waited} minutes - waiting for it ({}).", msi_log.display()));
+        log.write(&format!(
+            "The installer is still running after {waited} minutes - waiting for it ({}).",
+            msi_log.display()
+        ));
     };
     log.write(&format!("The installer ended with exit code {code}."));
     msi_failure(code, &msi_log)
@@ -714,7 +717,10 @@ mod tests {
         assert_eq!(run_plan(&plan, &starter, Duration::ZERO, Duration::from_secs(1)), 0);
         let started = starter.started.borrow();
         assert!(started[0].0.ends_with(r"System32\msiexec.exe"));
-        assert_eq!(started[0].1[..4], ["/i".to_string(), plan.package.display().to_string(), "/passive".into(), "/norestart".into()]);
+        assert_eq!(
+            started[0].1[..4],
+            ["/i".to_string(), plan.package.display().to_string(), "/passive".into(), "/norestart".into()]
+        );
         assert_eq!(started[0].1[4], "/l*v");
         assert_eq!(started[1].0, plan.app_exe, "DNN Manager is started again");
         assert_eq!(std::fs::read(&plan.app_exe).unwrap(), b"old", "the installer replaces it, not the helper");

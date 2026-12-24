@@ -11,9 +11,9 @@ pub mod buffer;
 #[cfg(windows)]
 pub mod environment;
 pub mod panel;
-pub mod scale;
 #[cfg(windows)]
 mod pty;
+pub mod scale;
 #[cfg(windows)]
 pub mod session;
 #[cfg(not(windows))]

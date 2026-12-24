@@ -2,6 +2,7 @@
 //! What's new and the user guide on GitHub - and, at the start, What's new after a newer version and the guide on the
 //! very first start.
 
+use dnnm_application::state::StateStore;
 use gpui::{AppContext, Context, Entity, EventEmitter, Pixels, Point, Render, Subscription, Window};
 
 use dnnm_dialogs::guide::{GuideAtStart, GuideDialog, GuideResult, onboarding};
@@ -47,8 +48,9 @@ impl Workspace {
     }
 
     pub(crate) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
-        if let Err(e) = dnnm_infrastructure::shell::open_url(url) {
-            self.store.update(cx, |s, cx| s.toast(ToastKind::Error, format!("The link couldn't be opened: {e}"), false, cx));
+        if let Err(e) = dnnm_wiring::desktop::open_url(url) {
+            self.store
+                .update(cx, |s, cx| s.toast(ToastKind::Error, format!("The link couldn't be opened: {e}"), false, cx));
         }
     }
 
@@ -234,10 +236,8 @@ impl Workspace {
         let new_user = onboarding::note_first_version(&db, first_start, VERSION);
         let last_run = db.state(VERSION_AREA, LAST_RUN).ok().flatten();
         let current = current_version();
-        let since = last_run
-            .as_deref()
-            .and_then(Version::parse)
-            .filter(|before| !new_user && current.is_newer_than(before));
+        let since =
+            last_run.as_deref().and_then(Version::parse).filter(|before| !new_user && current.is_newer_than(before));
         if last_run.as_deref() != Some(VERSION) {
             let _ = db.set_state(VERSION_AREA, LAST_RUN, VERSION);
         }

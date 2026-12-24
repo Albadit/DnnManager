@@ -11,20 +11,18 @@ use dnnm_application::use_cases::change_host_password::HostPasswordRequest;
 use dnnm_application::use_cases::upgrade_dnn::UpgradeDnnRequest;
 use dnnm_dialogs::database_connection::DatabaseConnectionDialog;
 use dnnm_dialogs::deployment_export::DeploymentExportDialog;
-use dnnm_dialogs::input::InputDialog;
 use dnnm_dialogs::edit_app_pool::AppPoolDialog;
 use dnnm_dialogs::edit_bindings::BindingsDialog;
 use dnnm_dialogs::host_password::HostPasswordDialog;
+use dnnm_dialogs::input::InputDialog;
 use dnnm_dialogs::rename_project::RenameProjectDialog;
 use dnnm_dialogs::upgrade_dnn::UpgradeDnnDialog;
 use dnnm_wiring::backups::{self, texts as backup_texts};
 use dnnm_wiring::{
-    clone_project as clone, export_for_deployment as deployment, export_project, restore_backup,
-};
-use dnnm_wiring::{
     change_database_connection as connection, change_host_password as host, edit_app_pool as pool,
     edit_bindings as bindings, rename_project as rename, upgrade_dnn as upgrade,
 };
+use dnnm_wiring::{clone_project as clone, export_for_deployment as deployment, export_project, restore_backup};
 
 use super::Workspace;
 
@@ -102,17 +100,26 @@ impl Workspace {
             ProjectAction::Rename => {
                 cx.spawn_in(window, async move |_, cx| {
                     let (s, n, d, b) = (services.clone(), name.clone(), p.directory.clone(), p.site.bindings.clone());
-                    let facts = cx.background_executor().spawn(async move { rename::dialog_facts(&s, &n, &d, &b) }).await;
+                    let facts =
+                        cx.background_executor().spawn(async move { rename::dialog_facts(&s, &n, &d, &b) }).await;
                     let _ = weak.update_in(cx, |ws, window, cx| {
                         let view = cx.new(|cx| RenameProjectDialog::new(&name, p.directory.clone(), facts, window, cx));
                         ws.show_dialog(
                             view,
-                            move |ws, request: dnnm_application::use_cases::rename_project::RenameProjectRequest, _, cx| {
+                            move |ws,
+                                  request: dnnm_application::use_cases::rename_project::RenameProjectRequest,
+                                  _,
+                                  cx| {
                                 let title = rename::title(&request.site_name, &request.new_name);
                                 let toast = rename::done_toast(&request.site_name, &request.new_name);
                                 let services = ws.store.read(cx).services();
                                 ws.store.update(cx, |s, cx| {
-                                    s.run_changing(title, Some(toast), move |op| rename::rename_project(&services, request, op), cx)
+                                    s.run_changing(
+                                        title,
+                                        Some(toast),
+                                        move |op| rename::rename_project(&services, request, op),
+                                        cx,
+                                    )
                                 });
                             },
                             window,
@@ -132,7 +139,12 @@ impl Workspace {
                         let toast = bindings::done_toast(&request.site_name, &request.bindings);
                         let services = ws.store.read(cx).services();
                         ws.store.update(cx, |s, cx| {
-                            s.run_changing(title, Some(toast), move |op| bindings::edit_bindings(&services, request, op), cx)
+                            s.run_changing(
+                                title,
+                                Some(toast),
+                                move |op| bindings::edit_bindings(&services, request, op),
+                                cx,
+                            )
                         });
                     },
                     window,
@@ -151,12 +163,20 @@ impl Workspace {
                             });
                             ws.show_dialog(
                                 view,
-                                move |ws, request: dnnm_application::use_cases::edit_app_pool::EditAppPoolRequest, _, cx| {
+                                move |ws,
+                                      request: dnnm_application::use_cases::edit_app_pool::EditAppPoolRequest,
+                                      _,
+                                      cx| {
                                     let title = pool::title(&request.site_name);
                                     let toast = pool::done_toast(&request.site_name);
                                     let services = ws.store.read(cx).services();
                                     ws.store.update(cx, |s, cx| {
-                                        s.run_changing(title, Some(toast), move |op| pool::edit_app_pool(&services, request, op), cx)
+                                        s.run_changing(
+                                            title,
+                                            Some(toast),
+                                            move |op| pool::edit_app_pool(&services, request, op),
+                                            cx,
+                                        )
                                     });
                                 },
                                 window,
@@ -176,19 +196,23 @@ impl Workspace {
                             (
                                 connection::database_of(&s.settings, &d),
                                 s.iis.app_pool_identity(&n),
-                                connection::connection_defaults(&s.settings),
+                                connection::connection_defaults(&s.settings, &*s.secrets),
                             )
                         })
                         .await;
                     let _ = weak.update_in(cx, |ws, window, cx| {
                         let tester: dnnm_dialogs::database_connection::ConnectionTester =
                             Arc::new(connection::test_connection);
-                        let view =
-                            cx.new(|cx| DatabaseConnectionDialog::new(&name, current, &login, defaults, tester, window, cx));
+                        let view = cx.new(|cx| {
+                            DatabaseConnectionDialog::new(&name, current, &login, defaults, tester, window, cx)
+                        });
                         let directory = p.directory.clone();
                         ws.show_dialog(
                             view,
-                            move |ws, chosen: dnnm_application::use_cases::database_connection::DatabaseConnection, _, cx| {
+                            move |ws,
+                                  chosen: dnnm_application::use_cases::database_connection::DatabaseConnection,
+                                  _,
+                                  cx| {
                                 let title = connection::change_connection_title(&name);
                                 let toast = connection::change_connection_done(&name, &chosen);
                                 let request = ChangeConnectionRequest {
@@ -216,13 +240,8 @@ impl Workspace {
             ProjectAction::ChangeHostPassword => {
                 cx.spawn_in(window, async move |_, cx| {
                     let (s, d) = (services.clone(), p.directory.clone());
-                    let hosts = cx
-                        .background_executor()
-                        .spawn(async move {
-                            let config = dnnm_infrastructure::web_config::read_database_connection(&d.join("web.config"))?;
-                            host::host_accounts(&config, &s.settings)
-                        })
-                        .await;
+                    let hosts =
+                        cx.background_executor().spawn(async move { host::host_accounts(&d, &s.settings) }).await;
                     let _ = weak.update_in(cx, |ws, window, cx| match hosts {
                         Err(e) => error(ws, e, cx),
                         Ok(hosts) => {
@@ -284,7 +303,12 @@ impl Workspace {
                         };
                         let services = ws.store.read(cx).services();
                         ws.store.update(cx, |s, cx| {
-                            s.run_changing(title, Some(toast), move |op| upgrade::upgrade_dnn(&services, request, op), cx)
+                            s.run_changing(
+                                title,
+                                Some(toast),
+                                move |op| upgrade::upgrade_dnn(&services, request, op),
+                                cx,
+                            )
                         });
                     },
                     window,
@@ -300,7 +324,14 @@ impl Workspace {
                 let suggested = clone::suggested_clone_name(&name, &problem);
                 let validate: dnnm_dialogs::input::Validate = Box::new(problem);
                 let view = cx.new(|cx| {
-                    InputDialog::new(clone::clone_question(&name), Some(&suggested), clone::CLONE_OK, Some(validate), window, cx)
+                    InputDialog::new(
+                        clone::clone_question(&name),
+                        Some(&suggested),
+                        clone::CLONE_OK,
+                        Some(validate),
+                        window,
+                        cx,
+                    )
                 });
                 let source = p.directory.clone();
                 self.show_dialog(
@@ -311,7 +342,12 @@ impl Workspace {
                         let request = clone::clone_request(&source, &target);
                         let services = ws.store.read(cx).services();
                         ws.store.update(cx, |s, cx| {
-                            s.run_changing(title, Some(toast), move |op| clone::clone_project(&services, request, op), cx)
+                            s.run_changing(
+                                title,
+                                Some(toast),
+                                move |op| clone::clone_project(&services, request, op),
+                                cx,
+                            )
                         });
                     },
                     window,
@@ -362,23 +398,23 @@ impl Workspace {
         let store = self.store.read(cx);
         let Some(p) = store.projects.iter().find(|p| p.name == name).cloned() else { return };
         let services = store.services();
-        let (title, toast, work): (String, String, OperationWork) =
-            match run {
-                ProjectRun::Backup(kind) => {
-                    let (request, folder) = export_project::backup_request(&name, &p.directory, kind, backups::now());
-                    (
-                        backup_texts::backup_title(&name),
-                        backup_texts::backup_done(&name, &folder),
-                        Box::new(move |op| export_project::export_project(&services, request, op)),
-                    )
-                }
-                ProjectRun::Restore(backup) => {
-                    let (title, toast) =
-                        (restore_backup::restore_title(&name, &backup), restore_backup::restore_done(&name, &backup));
-                    let choice = restore_backup::RestoreChoice { site_name: name.clone(), directory: p.directory.clone(), backup };
-                    (title, toast, Box::new(move |op| restore_backup::restore_backup(&services, choice, op)))
-                }
-            };
+        let (title, toast, work): (String, String, OperationWork) = match run {
+            ProjectRun::Backup(kind) => {
+                let (request, folder) = export_project::backup_request(&name, &p.directory, kind, backups::now());
+                (
+                    backup_texts::backup_title(&name),
+                    backup_texts::backup_done(&name, &folder),
+                    Box::new(move |op| export_project::export_project(&services, request, op)),
+                )
+            }
+            ProjectRun::Restore(backup) => {
+                let (title, toast) =
+                    (restore_backup::restore_title(&name, &backup), restore_backup::restore_done(&name, &backup));
+                let choice =
+                    restore_backup::RestoreChoice { site_name: name.clone(), directory: p.directory.clone(), backup };
+                (title, toast, Box::new(move |op| restore_backup::restore_backup(&services, choice, op)))
+            }
+        };
         self.store.update(cx, |s, cx| s.run_changing(title, Some(toast), work, cx));
     }
 }

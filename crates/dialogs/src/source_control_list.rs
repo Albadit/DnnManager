@@ -87,10 +87,27 @@ impl Filter {
 /// One row of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
-    Section { section: Section, count: usize, collapsed: bool },
-    Folder { section: Section, path: String, name: String, depth: usize, count: usize, collapsed: bool },
+    Section {
+        section: Section,
+        count: usize,
+        collapsed: bool,
+    },
+    Folder {
+        section: Section,
+        path: String,
+        name: String,
+        depth: usize,
+        count: usize,
+        collapsed: bool,
+    },
     /// `entry` is the file's place in the entries given.
-    File { section: Section, entry: usize, name: String, folder: String, depth: usize },
+    File {
+        section: Section,
+        entry: usize,
+        name: String,
+        folder: String,
+        depth: usize,
+    },
 }
 
 impl Row {
@@ -121,7 +138,8 @@ fn insert(node: &mut Node, parts: &[&str], entry: usize) {
     match parts {
         [] | [_] => node.files.push(entry),
         [folder, rest @ ..] => {
-            let (_, child) = node.folders.entry(folder.to_lowercase()).or_insert_with(|| (folder.to_string(), Node::default()));
+            let (_, child) =
+                node.folders.entry(folder.to_lowercase()).or_insert_with(|| (folder.to_string(), Node::default()));
             insert(child, rest, entry);
         }
     }
@@ -155,7 +173,13 @@ pub fn rows(entries: &[Entry], filter: &Filter, collapsed: &HashSet<String>, tre
             files.sort_by_cached_key(|&i| entries[i].path.to_lowercase());
             for i in files {
                 let (folder, name) = entries[i].path.rsplit_once('/').unwrap_or(("", &entries[i].path));
-                rows.push(Row::File { section, entry: i, name: name.to_string(), folder: folder.to_string(), depth: 0 });
+                rows.push(Row::File {
+                    section,
+                    entry: i,
+                    name: name.to_string(),
+                    folder: folder.to_string(),
+                    depth: 0,
+                });
             }
         }
     }
@@ -270,11 +294,22 @@ mod tests {
 
     #[test]
     fn collapsing_hides_what_is_inside() {
-        let collapsed = HashSet::from([collapse_key(Section::Changes, "Portals/0"), collapse_key(Section::Conflicts, "")]);
+        let collapsed =
+            HashSet::from([collapse_key(Section::Changes, "Portals/0"), collapse_key(Section::Conflicts, "")]);
         let rows = rows(&entries(), &Filter::default(), &collapsed, true);
         assert_eq!(
             outline(&rows),
-            ["# Conflicts (1)", "# Changes (3)", "Portals/ (2)", "  0/ (2)", "web.config", "# Server changes (1)", "Portals/ (1)", "  1/ (1)", "    a.css"]
+            [
+                "# Conflicts (1)",
+                "# Changes (3)",
+                "Portals/ (2)",
+                "  0/ (2)",
+                "web.config",
+                "# Server changes (1)",
+                "Portals/ (1)",
+                "  1/ (1)",
+                "    a.css"
+            ]
         );
         assert!(matches!(rows[3], Row::Folder { collapsed: true, .. }));
     }
@@ -284,10 +319,21 @@ mod tests {
         let rows = rows(&entries(), &Filter::default(), &HashSet::new(), false);
         assert_eq!(
             outline(&rows),
-            ["# Conflicts (1)", "Shop.dll", "# Changes (3)", "logo.png", "skin.css", "web.config", "# Server changes (1)", "a.css"]
+            [
+                "# Conflicts (1)",
+                "Shop.dll",
+                "# Changes (3)",
+                "logo.png",
+                "skin.css",
+                "web.config",
+                "# Server changes (1)",
+                "a.css"
+            ]
         );
-        let folders: Vec<&str> =
-            rows.iter().filter_map(|r| if let Row::File { folder, .. } = r { Some(folder.as_str()) } else { None }).collect();
+        let folders: Vec<&str> = rows
+            .iter()
+            .filter_map(|r| if let Row::File { folder, .. } = r { Some(folder.as_str()) } else { None })
+            .collect();
         assert_eq!(folders, ["bin", "Portals/0/Images", "Portals/0", "", "Portals/1"]);
     }
 
@@ -295,7 +341,10 @@ mod tests {
     fn the_filter_takes_text_and_unchanged() {
         let text = Filter { text: "PORTALS/0".into(), ..Default::default() };
         for tree in [true, false] {
-            assert_eq!(rows(&entries(), &text, &HashSet::new(), tree).iter().filter(|r| matches!(r, Row::File { .. })).count(), 2);
+            assert_eq!(
+                rows(&entries(), &text, &HashSet::new(), tree).iter().filter(|r| matches!(r, Row::File { .. })).count(),
+                2
+            );
         }
         let all = Filter { unchanged: true, ..Default::default() };
         assert!(outline(&rows(&entries(), &all, &HashSet::new(), false)).contains(&"# Unchanged (1)".to_string()));
@@ -305,12 +354,21 @@ mod tests {
     #[test]
     fn twenty_thousand_files_are_grouped_quickly() {
         let e: Vec<Entry> = (0..20_000)
-            .map(|i| entry(&format!("Portals/{}/Images/{}/img{i}.png", i % 7, i % 50), if i % 3 == 0 { Change::Added } else { Change::Modified }))
+            .map(|i| {
+                entry(
+                    &format!("Portals/{}/Images/{}/img{i}.png", i % 7, i % 50),
+                    if i % 3 == 0 { Change::Added } else { Change::Modified },
+                )
+            })
             .collect();
         let started = std::time::Instant::now();
         let shown = rows(&e, &Filter::default(), &HashSet::new(), true);
         assert!(shown.len() > 20_000);
-        assert_eq!(rows(&e, &Filter::default(), &HashSet::new(), false).len(), 20_001, "the Changes section and its files");
+        assert_eq!(
+            rows(&e, &Filter::default(), &HashSet::new(), false).len(),
+            20_001,
+            "the Changes section and its files"
+        );
         assert!(started.elapsed() < std::time::Duration::from_secs(3), "{:?}", started.elapsed());
     }
 
@@ -324,12 +382,27 @@ mod tests {
         let rows = rows(&e, &staged, &HashSet::new(), false);
         assert_eq!(
             outline(&rows),
-            ["# Conflicts (1)", "Shop.dll", "# Staged Changes (1)", "web.config", "# Changes (2)", "logo.png", "skin.css", "# Server changes (1)", "a.css"],
+            [
+                "# Conflicts (1)",
+                "Shop.dll",
+                "# Staged Changes (1)",
+                "web.config",
+                "# Changes (2)",
+                "logo.png",
+                "skin.css",
+                "# Server changes (1)",
+                "a.css"
+            ],
             "a server change isn't staged, nor a path no longer listed"
         );
         let paths: Vec<&str> = files_in(&rows[2], &e, &staged).iter().map(|&i| e[i].path.as_str()).collect();
         assert_eq!(paths, ["web.config"]);
-        assert!(stageable(Change::Deleted) && stageable(Change::Added) && !stageable(Change::Incoming) && !stageable(Change::Conflict));
+        assert!(
+            stageable(Change::Deleted)
+                && stageable(Change::Added)
+                && !stageable(Change::Incoming)
+                && !stageable(Change::Conflict)
+        );
     }
 
     #[test]
@@ -337,7 +410,10 @@ mod tests {
         let e = entries();
         let filter = Filter::default();
         let rows = rows(&e, &filter, &HashSet::new(), true);
-        let portals_0 = rows.iter().find(|r| matches!(r, Row::Folder { path, section: Section::Changes, .. } if path == "Portals/0")).unwrap();
+        let portals_0 = rows
+            .iter()
+            .find(|r| matches!(r, Row::Folder { path, section: Section::Changes, .. } if path == "Portals/0"))
+            .unwrap();
         let paths: Vec<&str> = files_in(portals_0, &e, &filter).iter().map(|&i| e[i].path.as_str()).collect();
         assert_eq!(paths, ["Portals/0/skin.css", "Portals/0/Images/logo.png"]);
         assert_eq!(files_in(&rows[3], &e, &filter).len(), 3, "the Changes section");

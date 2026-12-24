@@ -177,7 +177,11 @@ fn connect(deps: &SyncDeps, env: &mut Environment, op: &mut Operation) -> Result
         deps.state.trust_host_key(&env.id, &key)?;
         env.host_key = Some(key);
     }
-    deps.remote.connect(env).map_err(|e| format!("Could not sign in to {}: {e}", env.host))
+    deps.remote.connect(env).map_err(|e| match e {
+        // Not signed in yet: nothing was lost.
+        RemoteError::Connection(e) => format!("Could not connect to {}: {e}", env.host),
+        e => format!("Could not sign in to {}: {e}", env.host),
+    })
 }
 
 // ─── Scan ──────────────────────────────────────────────────────────────────

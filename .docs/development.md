@@ -37,8 +37,10 @@ so does one with the fixture. They all share one `dnnmanager.db`, so settings sa
 |---|---|
 | `DNNMANAGER_GPUI_NO_ELEVATE` | Set to anything: don't ask for administrator rights (IIS can't be read). For working on the UI. |
 | `DNNMANAGER_GPUI_FIXTURE` | A file of appcmd's site XML: show those sites instead of IIS's, and refuse every operation that changes something. See [testing.md](testing.md#the-stand-in-iis). |
+| `DNNMANAGER_GPUI_DATA` | With the fixture only: a full path to a folder to keep `dnnmanager.db`, logs and backups in, instead of yours. |
 
-Both still use the real `Documents\DnnManager\dnnmanager.db`: settings changed there are your settings.
+Without `DNNMANAGER_GPUI_DATA` they use the real `Documents\DnnManager\dnnmanager.db`: settings changed there are your
+settings.
 
 ## Debugging
 
@@ -61,8 +63,10 @@ Both still use the real `Documents\DnnManager\dnnmanager.db`: settings changed t
 | Theme, controls, menus, the text field | `crates/ui` |
 | The window, the Projects page, the store, menus and commands | `crates/app` |
 
-A crate may use the ones below it ([architecture.md](architecture.md#crates-and-layers)); `dnnm-application` uses
-only `dnnm-domain`, so the use cases can be tested without the system.
+Which crate may use which: [architecture.md](architecture.md#five-layers); a test checks it. When it isn't clear where
+something goes, ask what it would need to be tested: nothing - `domain`; a stand-in - `application`; the real thing -
+a service or `infrastructure`; a window - `ui`, `dialogs` or `app`. A view that needs a file, a program or a table gets
+a function in `dnnm-wiring` for it.
 
 ## Operations
 

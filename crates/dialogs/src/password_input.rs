@@ -7,7 +7,11 @@
 use dnnm_ui::px;
 use std::ops::Range;
 
-use gpui::{App, Bounds, Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, LayoutId, Pixels, ShapedLine, Style, TextRun, UTF16Selection, Window, div, fill, point, prelude::*, relative, size};
+use gpui::{
+    App, Bounds, Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
+    FocusHandle, Focusable, GlobalElementId, LayoutId, Pixels, ShapedLine, Style, TextRun, UTF16Selection, Window, div,
+    fill, point, prelude::*, relative, size,
+};
 
 use dnnm_ui::text_input::{Backspace, Clear, Delete, DeleteToStart, DeleteWordLeft, Paste, SelectAll};
 use dnnm_ui::theme::Theme;
@@ -247,7 +251,7 @@ impl Element for DotsElement {
 
 impl Render for PasswordInput {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        dnnm_ui::focus::revealed(div(), cx)
             .flex()
             .key_context("TextInput")
             .track_focus(&self.focus_handle)

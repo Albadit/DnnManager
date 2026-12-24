@@ -11,7 +11,10 @@
 use dnnm_ui::px;
 use std::sync::Arc;
 
-use gpui::{AnyElement, App, ClickEvent, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, Pixels, SharedString, Window, div, prelude::*};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, Pixels,
+    SharedString, Window, div, prelude::*,
+};
 
 use dnnm_application::use_cases::upgrade_dnn::{DnnNumber, Finding, Severity, StepMethod, UpgradePlan};
 use dnnm_domain::{DnnRelease, DnnReleaseList};
@@ -479,15 +482,17 @@ impl Render for UpgradeDnnDialog {
                     .child(
                         stack(10.0)
                             // The plan: the steps, and what the analyser found - Compatible, Warning, Blocking, Unknown.
-                            .child(
-                                div()
-                                    .pad(px(10.0), px(12.0))
-                                    .rounded(radius)
-                                    .border_1()
-                                    .border_color(c.card_border)
-                                    .bg(c.card_bg)
-                                    .child(stack_with_gaps(lines, plan_gaps(&self.lines))),
-                            )
+                            .when(!lines.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .pad(px(10.0), px(12.0))
+                                        .rounded(radius)
+                                        .border_1()
+                                        .border_color(c.card_border)
+                                        .bg(c.card_bg)
+                                        .child(stack_with_gaps(lines, plan_gaps(&self.lines))),
+                                )
+                            })
                             .children(dialog::field_error(self.problem.clone().map(SharedString::from), cx)),
                     ),
             );

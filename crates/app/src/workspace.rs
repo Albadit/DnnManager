@@ -2,12 +2,17 @@
 //! sidebar, the page, the bottom panel, the status bar, the toasts, the gear's and Help's menus, Settings and
 //! Troubleshoot over the page, the dialogs and the tour.
 
+use dnnm_application::state::StateStore;
 use dnnm_ui::px;
 use dnnm_ui::{Icon, IconSize};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use gpui::{App, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Image, ImageFormat, KeyBinding, MouseButton, SharedString, Subscription, Window, WindowAppearance, WindowBounds, WindowControlArea, actions, div, img, prelude::*};
+use gpui::{
+    App, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Image, ImageFormat, KeyBinding, MouseButton,
+    SharedString, Subscription, Window, WindowAppearance, WindowBounds, WindowControlArea, actions, div, img,
+    prelude::*,
+};
 
 use dnnm_application::iis::{IisServerAction, IisServerState};
 use dnnm_application::settings::ThemeChoice;
@@ -23,20 +28,20 @@ mod source_control;
 mod updates;
 
 pub use actions::ProjectAction;
-pub use shortcuts::RunCommand;
 use modals::Modal;
+pub use shortcuts::RunCommand;
 
-use crate::pages::projects::{ProjectsEvent, ProjectsPage};
 use crate::logs_view::LogsView;
+use crate::pages::projects::{ProjectsEvent, ProjectsPage};
 use crate::palette::{Mode, Palette, PaletteClosed, PaletteItem};
-use dnnm_terminal::{PanelColors, TerminalPanelEvent, TerminalPanelView, TerminalStyle};
-use crate::workspace_state::{WindowState, WorkspaceState};
 use crate::runner::LineKind;
 use crate::store::{Run, RunStatus, Store, ToastKind};
-use dnnm_ui::theme::Theme;
+use crate::workspace_state::{WindowState, WorkspaceState};
+use dnnm_terminal::{PanelColors, TerminalPanelEvent, TerminalPanelView, TerminalStyle};
 use dnnm_ui::icons::{self, LayoutIcon};
-use dnnm_ui::text_input::{TextChanged, TextInput};
 use dnnm_ui::keys::Os;
+use dnnm_ui::text_input::{TextChanged, TextInput};
+use dnnm_ui::theme::Theme;
 use dnnm_ui::{self as ui, Pad, Tip};
 
 actions!(
@@ -166,7 +171,8 @@ pub fn set_app_menus(cx: &mut App) {
 
 /// Why New project is locked now: off Windows (no IIS), or while an operation runs.
 fn setup_lock(store: &Store) -> Option<SharedString> {
-    dnnm_dialogs::setup_page::lock_reason(cfg!(windows), store.running_title().as_ref().map(|t| t.as_ref())).map(Into::into)
+    dnnm_dialogs::setup_page::lock_reason(cfg!(windows), store.running_title().as_ref().map(|t| t.as_ref()))
+        .map(Into::into)
 }
 
 /// A switch of the Find bar's (`c`ase, `w`hole word, `r`egular expression): its key binding and how it is written -
@@ -190,7 +196,12 @@ struct Layers {
 
 impl Layers {
     fn new(cx: &mut App) -> Self {
-        Self { modal: cx.focus_handle(), dialog: cx.focus_handle(), palette: cx.focus_handle(), prompt: cx.focus_handle() }
+        Self {
+            modal: cx.focus_handle(),
+            dialog: cx.focus_handle(),
+            palette: cx.focus_handle(),
+            prompt: cx.focus_handle(),
+        }
     }
 }
 
@@ -236,14 +247,31 @@ impl Reveal {
 /// A sash being dragged (`Controls/Sash`).
 #[derive(Debug, Clone, Copy)]
 enum Drag {
-    Sidebar { start_x: gpui::Pixels, start_width: gpui::Pixels },
-    Panel { start_y: gpui::Pixels, start_height: gpui::Pixels },
+    Sidebar {
+        start_x: gpui::Pixels,
+        start_width: gpui::Pixels,
+    },
+    Panel {
+        start_y: gpui::Pixels,
+        start_height: gpui::Pixels,
+    },
     /// The secondary side bar's edge.
-    Secondary { start_x: gpui::Pixels, start_width: gpui::Pixels },
+    Secondary {
+        start_x: gpui::Pixels,
+        start_width: gpui::Pixels,
+    },
     /// The edge between the Output's stage list and its lines.
-    Stages { start_x: gpui::Pixels, start_width: gpui::Pixels },
+    Stages {
+        start_x: gpui::Pixels,
+        start_width: gpui::Pixels,
+    },
     /// Where the primary side bar's and the panel's sashes meet: both at once.
-    Corner { start_x: gpui::Pixels, start_width: gpui::Pixels, start_y: gpui::Pixels, start_height: gpui::Pixels },
+    Corner {
+        start_x: gpui::Pixels,
+        start_width: gpui::Pixels,
+        start_y: gpui::Pixels,
+        start_height: gpui::Pixels,
+    },
 }
 
 /// The panel's Find bar (`PanelSearch`), while open: what it looks for and how, and which match it is on.
@@ -269,7 +297,7 @@ struct PanelFind {
 
 /// Matches by line, each line's byte ranges with whether it is the current match.
 pub(crate) fn marks_by_line(
-    matches: &[dnnm_logs::search::Match],
+    matches: &[dnnm_wiring::site_logs::Match],
     current: Option<usize>,
 ) -> std::collections::HashMap<usize, ui::LineMarks> {
     let mut marks: std::collections::HashMap<usize, ui::LineMarks> = std::collections::HashMap::new();
@@ -332,7 +360,7 @@ pub struct Workspace {
     /// Its files, in the primary side bar while it is the page shown.
     source_control_side: Option<Entity<dnnm_dialogs::source_control_page::SourceControlSide>>,
     /// The watch on the Source Control page's project folder, and the task that waits for it to be quiet.
-    source_control_watch: Option<(dnnm_infrastructure::source_control::ProjectWatcher, gpui::Task<()>)>,
+    source_control_watch: Option<(dnnm_wiring::source_control::ProjectWatcher, gpui::Task<()>)>,
     /// The IIS read New project last got (`Store::sites_read`).
     setup_sites_read: u64,
     /// Settings or Troubleshoot, open over the page.
@@ -350,7 +378,7 @@ pub struct Workspace {
     /// What Check for Updates found (About's Update line), when, and a newer release.
     update_status: dnnm_dialogs::about::UpdateStatus,
     update_checked: Option<std::time::Instant>,
-    update_available: Option<dnnm_system::updates::AppRelease>,
+    update_available: Option<dnnm_wiring::updates::AppRelease>,
     /// The notification area's icon, while "Keep DNN Manager running when you close the window" is on.
     tray: Option<dnnm_tray::TrayIcon>,
     /// The window is hidden (running in the background).
@@ -365,7 +393,7 @@ pub struct Workspace {
     /// What follows the What's new dialog at the start (the guide).
     after_notes: Option<AfterNotes>,
     /// The command palette, while it is open.
-    palette: Option<Entity<Palette>>,
+    palette: Option<(Entity<Palette>, Subscription)>,
     /// The dialog shown over the window (one at a time, as WPF's modal windows), and what listens to it.
     dialog: Option<(gpui::AnyView, Subscription)>,
     panel_tab: PanelTab,
@@ -429,7 +457,7 @@ impl Workspace {
                 // The theme follows the settings (the gear's Themes, Settings → General).
                 this.apply_theme(store.read(cx).settings.theme(), None, cx);
                 // An open list moves at once when Quick Input Position changes (Customize Layout is one).
-                if let Some(palette) = this.palette.clone() {
+                if let Some((palette, _)) = &this.palette {
                     let centered = store.read(cx).settings.quick_input_centered();
                     palette.update(cx, |p, cx| {
                         if p.centered != centered {
@@ -570,7 +598,8 @@ impl Workspace {
             return;
         }
         let settings = self.store.read(cx).settings.clone();
-        let default_shell = settings.get("terminal.defaultShell").unwrap_or(dnnm_terminal::shells::DEFAULT_SHELL).to_string();
+        let default_shell =
+            settings.get("terminal.defaultShell").unwrap_or(dnnm_terminal::shells::DEFAULT_SHELL).to_string();
         let (style, colors) = terminal_style(&settings, cx);
         let projects_folder = settings.base_directory();
         let panel = cx.new(|cx| TerminalPanelView::new(shells, default_shell, projects_folder, style, colors, cx));
@@ -603,7 +632,13 @@ impl Workspace {
     }
 
     /// A new terminal - in `directory` (a project's folder) or the projects folder; `admin`: with administrator rights.
-    pub(crate) fn new_terminal(&mut self, directory: Option<String>, admin: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn new_terminal(
+        &mut self,
+        directory: Option<String>,
+        admin: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(terminal) = self.terminal.clone() else { return };
         self.panel_visible = true;
         self.panel_tab = PanelTab::Terminal;
@@ -665,7 +700,7 @@ impl Workspace {
         apply_ui_scale(settings);
         let appearance = appearance.unwrap_or_else(|| cx.window_appearance());
         let next = Theme::new(choice, appearance, settings.font_size(), settings.density())
-            .with_animations(settings.animations() && dnnm_system::motion::system_animations());
+            .with_animations(settings.animations() && dnnm_wiring::desktop::system_animations());
         let current = Theme::get(cx);
         if current.dark != next.dark
             || current.text.body != next.text.body
@@ -704,7 +739,11 @@ impl Workspace {
     }
 
     /// New project (`SetupPage`), made the first time it is shown; what it asks for runs as an operation.
-    fn setup_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<dnnm_dialogs::setup_page::SetupPage> {
+    fn setup_page(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<dnnm_dialogs::setup_page::SetupPage> {
         if let Some(setup) = &self.setup {
             return setup.clone();
         }
@@ -912,8 +951,7 @@ impl Workspace {
             window.focus(&this.focus);
             cx.notify();
         });
-        self._subscriptions.push(sub);
-        self.palette = Some(palette);
+        self.palette = Some((palette, sub));
         cx.notify();
     }
 
@@ -1066,13 +1104,13 @@ impl Workspace {
     }
 
     fn open_url(&mut self, url: &str, cx: &mut Context<Self>) {
-        if let Err(e) = dnnm_infrastructure::shell::open_url(url) {
+        if let Err(e) = dnnm_wiring::desktop::open_url(url) {
             self.store.update(cx, |s, cx| s.toast(ToastKind::Error, e, false, cx));
         }
     }
 
     fn open_folder(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
-        if let Err(e) = dnnm_infrastructure::shell::open_folder(path) {
+        if let Err(e) = dnnm_wiring::desktop::open_folder(path) {
             self.store.update(cx, |s, cx| s.toast(ToastKind::Error, e, false, cx));
         }
     }
@@ -1162,18 +1200,14 @@ impl Render for Workspace {
             } else {
                 rest.left_0().right_0().top((sash_size - px(1.0)) / 2.0).h(px(1.0))
             };
-            div()
-                .absolute()
-                .inset_0()
-                .when(compact_density, |d| d.child(rest))
-                .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .rounded_full()
-                        .group_hover(group, move |s| s.bg(c.accent))
-                        .when(active, |d| d.bg(c.accent)),
-                )
+            div().absolute().inset_0().when(compact_density, |d| d.child(rest)).child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded_full()
+                    .group_hover(group, move |s| s.bg(c.accent))
+                    .when(active, |d| d.bg(c.accent)),
+            )
         };
         let grip = move |vertical: bool| {
             let dot = || div().flex_none().size(px(2.0)).rounded_full().bg(c.text_muted);
@@ -1353,7 +1387,9 @@ impl Render for Workspace {
                         .relative()
                         .child(sash_line(false, "panel-sash", dragging_panel))
                         .when(!compact_density, |d| {
-                            d.child(div().absolute().inset_0().flex().items_center().justify_center().child(grip(false)))
+                            d.child(
+                                div().absolute().inset_0().flex().items_center().justify_center().child(grip(false)),
+                            )
                         })
                         // Beside the primary side bar's sash when the panel doesn't run under it.
                         .when(has_corner && !under_primary, |d| {
@@ -1501,7 +1537,11 @@ impl Render for Workspace {
                     cx.notify();
                     return;
                 }
-                if let Some(guide) = this.dialog.as_ref().and_then(|(v, _)| v.clone().downcast::<dnnm_dialogs::guide::GuideDialog>().ok()) {
+                if let Some(guide) = this
+                    .dialog
+                    .as_ref()
+                    .and_then(|(v, _)| v.clone().downcast::<dnnm_dialogs::guide::GuideDialog>().ok())
+                {
                     // The guide says how it was left (its skip is remembered).
                     guide.update(cx, |g, cx| g.skip(cx));
                     return;
@@ -1598,7 +1638,7 @@ impl Render for Workspace {
                     cx,
                 ))
             })
-            .when_some(self.palette.clone(), |d, palette| {
+            .when_some(self.palette.as_ref().map(|(p, _)| p.clone()), |d, palette| {
                 d.child(ui::fade_in(
                     ui::focus::trap(div().absolute().inset_0(), &self.layers.palette).child(palette),
                     "palette-fade",
@@ -1621,6 +1661,7 @@ impl Workspace {
         let h = theme.metrics.title_bar_height;
         let menu_bar = self.store.read(cx).settings.menu_bar_visible();
         let maximized = window.is_maximized();
+        let center = command_center_width(window.viewport_size().width);
         let sidebar_right =
             self.store.read(cx).settings.sidebar_position() == dnnm_application::settings::SidebarPosition::Right;
         let layout_button = |id: &'static str, tip: String| {
@@ -1670,39 +1711,37 @@ impl Workspace {
             // stops a press on the caption from moving the window. The bar's own buttons are on top of it.
             .occlude()
             // The command center, centred on the window.
-            .child(
-                div().absolute().inset_0().flex().items_center().justify_center().child(
-                    ui::focusable(div().id("command-center"), cx)
-                        .flex()
-                        .items_center()
-                        .gap(px(icons::LABEL_GAP))
-                        .w(relative_width(window, 0.38, 600.0))
-                        .h(px(26.0))
-                        .pad(px(0.0), px(8.0))
-                        .rounded(px(6.0))
-                        .border_1()
-                        .border_color(c.command_center_border)
-                        .bg(c.command_center_bg)
-                        .justify_center()
-                        .text_size(theme.text.caption)
-                        .text_color(c.command_center_fg)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(c.command_center_hover_bg).border_color(c.command_center_hover_border))
-                        .tip("Search projects and commands")
-                        .occlude()
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.show_palette(false, window, cx)))
-                        .relative()
-                        .child(dnnm_dialogs::tour::target(dnnm_dialogs::tour::TourPart::CommandCenter, &self.tour_targets))
-                        .child(ui::icon(Icon::Search, c.command_center_fg, cx))
-                        .child(
-                            div()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .child("Search projects and commands"),
-                        ),
-                ),
-            )
+            .child(div().absolute().inset_0().flex().items_center().justify_center().children(center.map(|center| {
+                ui::focusable(div().id("command-center"), cx)
+                    .flex()
+                    .items_center()
+                    .gap(px(icons::LABEL_GAP))
+                    .w(center)
+                    .h(px(26.0))
+                    .pad(px(0.0), px(8.0))
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(c.command_center_border)
+                    .bg(c.command_center_bg)
+                    .justify_center()
+                    .text_size(theme.text.caption)
+                    .text_color(c.command_center_fg)
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(c.command_center_hover_bg).border_color(c.command_center_hover_border))
+                    .tip("Search projects and commands")
+                    .occlude()
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.show_palette(false, window, cx)))
+                    .relative()
+                    .child(dnnm_dialogs::tour::target(dnnm_dialogs::tour::TourPart::CommandCenter, &self.tour_targets))
+                    .child(ui::icon(Icon::Search, c.command_center_fg, cx))
+                    .child(
+                        div()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child("Search projects and commands"),
+                    )
+            })))
             .child(
                 div()
                     .flex()
@@ -1714,12 +1753,7 @@ impl Workspace {
                     .when(mac, |d| d.child(div().flex_none().w(gpui::px(MAC_CAPTION) - px(12.0) - px(10.0))))
                     .child(img(self.icon.clone()).size(px(16.0)))
                     .when(menu_bar, |d| {
-                        d.child(
-                            div()
-                                .text_size(theme.text.caption)
-                                .text_color(c.text_primary)
-                                .child("DNN Manager"),
-                        )
+                        d.child(div().text_size(theme.text.caption).text_color(c.text_primary).child("DNN Manager"))
                     }),
             )
             .child(
@@ -1751,7 +1785,10 @@ impl Workspace {
                                 cx,
                             )
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.install_update(window, cx)))
-                            .child(dnnm_dialogs::tour::target(dnnm_dialogs::tour::TourPart::UpdateButton, &self.tour_targets))
+                            .child(dnnm_dialogs::tour::target(
+                                dnnm_dialogs::tour::TourPart::UpdateButton,
+                                &self.tour_targets,
+                            ))
                             .child("Update"),
                         )
                     })
@@ -1781,7 +1818,10 @@ impl Workspace {
                                 }
                             }))
                             .child(self.help_anchor.measure())
-                            .child(dnnm_dialogs::tour::target(dnnm_dialogs::tour::TourPart::HelpButton, &self.tour_targets))
+                            .child(dnnm_dialogs::tour::target(
+                                dnnm_dialogs::tour::TourPart::HelpButton,
+                                &self.tour_targets,
+                            ))
                             // The size of the layout icons beside it: at 13 px the ? in its ring was a smudge.
                             .child(ui::icon_sized(Icon::Question, IconSize::Nav, c.text_primary, cx)),
                     )
@@ -1794,7 +1834,9 @@ impl Workspace {
                             .child(
                                 layout_button("customize-layout", "Customize Layout…".to_string())
                                     .on_click(
-                                        cx.listener(|this, _: &ClickEvent, window, cx| this.customize_layout(window, cx)),
+                                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                                            this.customize_layout(window, cx)
+                                        }),
                                     )
                                     .child(icons::layout_icon(LayoutIcon::Customize, false, c.text_primary)),
                             )
@@ -1802,7 +1844,11 @@ impl Workspace {
                                 layout_button(
                                     "toggle-sidebar",
                                     shortcuts::with_shortcut(
-                                        if self.primary_visible { "Hide Primary Side Bar" } else { "Show Primary Side Bar" },
+                                        if self.primary_visible {
+                                            "Hide Primary Side Bar"
+                                        } else {
+                                            "Show Primary Side Bar"
+                                        },
                                         "view.toggleSidebar",
                                         &self.store.read(cx).settings,
                                     ),
@@ -1817,7 +1863,8 @@ impl Workspace {
                             .child(
                                 layout_button(
                                     "toggle-panel",
-                                    if self.panel_visible { "Hide the panel" } else { "Show the panel: Output" }.to_string(),
+                                    if self.panel_visible { "Hide the panel" } else { "Show the panel: Output" }
+                                        .to_string(),
                                 )
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.panel_visible = !this.panel_visible;
@@ -1899,7 +1946,12 @@ impl Workspace {
                 .when(selected, |d| d.bg(c.sidebar_selected))
                 .when(!selected, |d| d.hover(move |s| s.bg(c.sidebar_hover)))
                 .tip_beside(tip)
-                .child(ui::icon_sized(glyph, IconSize::Nav, if selected { c.sidebar_active_fg } else { c.sidebar_fg }, cx))
+                .child(ui::icon_sized(
+                    glyph,
+                    IconSize::Nav,
+                    if selected { c.sidebar_active_fg } else { c.sidebar_fg },
+                    cx,
+                ))
         };
         // The entries' groups: as much room above the first and below the last as beside them (the bar's width less
         // its edge lines and the entry, halved), 4 px between them.
@@ -2065,7 +2117,13 @@ impl Workspace {
                             .child(ui::line_icon(glyph, IconSize::Large, glyph_color, cx))
                             .child(
                                 // `min_w_0`: without it a long line (a path) widens the text past the dialog instead of wrapping.
-                                div().id("prompt-text").flex_1().min_w_0().max_h(px(360.0)).overflow_y_scroll().child(question),
+                                div()
+                                    .id("prompt-text")
+                                    .flex_1()
+                                    .min_w_0()
+                                    .max_h(px(360.0))
+                                    .overflow_y_scroll()
+                                    .child(question),
                             ),
                     )
                     .child(
@@ -2154,6 +2212,8 @@ impl Workspace {
 
     /// Ctrl+F: the panel's Find bar on the shown tab - opened (the panel too), or its text selected to type over.
     pub(crate) fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The keyboard goes to Find: an open palette would stay behind without it.
+        self.palette = None;
         self.panel_visible = true;
         if self.find.is_none() {
             let input = cx.new(|cx| TextInput::new("Find", cx));
@@ -2237,14 +2297,19 @@ impl Workspace {
         let on_terminal = self.panel_tab == PanelTab::Terminal && self.terminal.is_some();
         let on_logs = self.panel_tab == PanelTab::Logs;
         let text = find.input.read(cx).text().to_string();
-        let query = dnnm_logs::search::SearchQuery::new(&text, find.match_case, find.whole_word, find.use_regex);
+        let query = dnnm_wiring::site_logs::SearchQuery::new(&text, find.match_case, find.whole_word, find.use_regex);
         let terminal_view = self.terminal.as_ref().filter(|_| on_terminal).and_then(|t| t.read(cx).shown().cloned());
         let lines: Vec<String> = if let Some(view) = &terminal_view {
             view.read(cx).find_lines()
         } else if on_logs {
             self.logs.read(cx).find_lines().iter().map(|l| l.to_string()).collect()
         } else {
-            self.store.read(cx).runs.last().map(|r| r.lines.iter().map(|l| l.text.to_string()).collect()).unwrap_or_default()
+            self.store
+                .read(cx)
+                .runs
+                .last()
+                .map(|r| r.lines.iter().map(|l| l.text.to_string()).collect())
+                .unwrap_or_default()
         };
         let result = query.find(&lines);
         let count = result.matches.len();
@@ -2282,7 +2347,7 @@ impl Workspace {
         if !on_logs && !on_terminal && reveal {
             self.output_reveal.set(current_line);
         }
-        let log_matches: &[dnnm_logs::search::Match] = if on_logs { &result.matches } else { &[] };
+        let log_matches: &[dnnm_wiring::site_logs::Match] = if on_logs { &result.matches } else { &[] };
         self.logs.update(cx, |l, cx| l.set_find(log_matches, current.filter(|_| on_logs), reveal && on_logs, cx));
         if let Some(view) = self.terminal.as_ref().and_then(|t| t.read(cx).shown().cloned()) {
             let marks = if on_terminal { terminal_marks(&lines, &result.matches, current) } else { Default::default() };
@@ -2346,9 +2411,15 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &FindNext, _, cx| this.step_find(1, cx)))
             .on_action(cx.listener(|this, _: &FindPrevious, _, cx| this.step_find(-1, cx)))
             .on_action(cx.listener(|this, _: &FindClose, window, cx| this.close_find(window, cx)))
-            .on_action(cx.listener(|this, _: &FindToggleCase, _, cx| this.toggle_find_option(|f| &mut f.match_case, cx)))
-            .on_action(cx.listener(|this, _: &FindToggleWord, _, cx| this.toggle_find_option(|f| &mut f.whole_word, cx)))
-            .on_action(cx.listener(|this, _: &FindToggleRegex, _, cx| this.toggle_find_option(|f| &mut f.use_regex, cx)))
+            .on_action(
+                cx.listener(|this, _: &FindToggleCase, _, cx| this.toggle_find_option(|f| &mut f.match_case, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &FindToggleWord, _, cx| this.toggle_find_option(|f| &mut f.whole_word, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &FindToggleRegex, _, cx| this.toggle_find_option(|f| &mut f.use_regex, cx)),
+            )
             .absolute()
             .top(px(41.0))
             .right(px(20.0))
@@ -2379,18 +2450,45 @@ impl Workspace {
                     .when_some(find.error.clone(), |d, error| d.tip(error))
                     .child(div().flex_1().min_w_0().child(find.input.clone()))
                     .child(
-                        option("find-case", "Aa", format!("Match Case ({})", find_option_key('c', Os::CURRENT).1), find.match_case)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_find_option(|f| &mut f.match_case, cx))),
+                        option(
+                            "find-case",
+                            "Aa",
+                            format!("Match Case ({})", find_option_key('c', Os::CURRENT).1),
+                            find.match_case,
+                        )
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.toggle_find_option(|f| &mut f.match_case, cx)
+                            }),
+                        ),
                     )
                     .child(
-                        option("find-word", "ab", format!("Match Whole Word ({})", find_option_key('w', Os::CURRENT).1), find.whole_word)
-                            .underline()
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_find_option(|f| &mut f.whole_word, cx))),
+                        option(
+                            "find-word",
+                            "ab",
+                            format!("Match Whole Word ({})", find_option_key('w', Os::CURRENT).1),
+                            find.whole_word,
+                        )
+                        .underline()
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.toggle_find_option(|f| &mut f.whole_word, cx)
+                            }),
+                        ),
                     )
                     .child(
-                        option("find-regex", ".*", format!("Use Regular Expression ({})", find_option_key('r', Os::CURRENT).1), find.use_regex)
-                            .font_weight(FontWeight::BOLD)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_find_option(|f| &mut f.use_regex, cx))),
+                        option(
+                            "find-regex",
+                            ".*",
+                            format!("Use Regular Expression ({})", find_option_key('r', Os::CURRENT).1),
+                            find.use_regex,
+                        )
+                        .font_weight(FontWeight::BOLD)
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.toggle_find_option(|f| &mut f.use_regex, cx)
+                            }),
+                        ),
                     ),
             )
             .child(
@@ -2440,7 +2538,9 @@ impl Workspace {
                 .cursor_pointer()
                 .text_size(theme.text.caption)
                 .when(chosen, |d| d.bg(c.sidebar_selected).text_color(c.log_header_fg))
-                .when(!chosen, |d| d.text_color(c.log_muted).hover(move |s| s.bg(c.hover_bg).text_color(c.log_header_fg)))
+                .when(!chosen, |d| {
+                    d.text_color(c.log_muted).hover(move |s| s.bg(c.hover_bg).text_color(c.log_header_fg))
+                })
                 .tip(tip)
                 .child(label)
         };
@@ -2655,7 +2755,9 @@ impl Workspace {
                                     .rounded(px(10.0))
                                     .bg(pill_bg)
                                     .child(match pill_glyph {
-                                        Some(glyph) => ui::icon_sized(glyph, IconSize::Small, pill_fg, cx).into_any_element(),
+                                        Some(glyph) => {
+                                            ui::icon_sized(glyph, IconSize::Small, pill_fg, cx).into_any_element()
+                                        }
                                         None => ui::spinner("output-pill-spinner", icons::SIZE_SMALL, pill_fg, cx),
                                     })
                                     .child(
@@ -2717,15 +2819,11 @@ impl Workspace {
         }
         if !stage_list.is_empty() {
             stages = stages.child(
-                div()
-                    .pad(px(1.5), px(6.0))
-                    .text_size(theme.text.small)
-                    .text_color(c.log_muted)
-                    .child(format!(
-                        "Stages · {}/{}",
-                        stage_list.iter().filter(|(_, state)| *state != LineKind::Info).count(),
-                        stage_list.len()
-                    )),
+                div().pad(px(1.5), px(6.0)).text_size(theme.text.small).text_color(c.log_muted).child(format!(
+                    "Stages · {}/{}",
+                    stage_list.iter().filter(|(_, state)| *state != LineKind::Info).count(),
+                    stage_list.len()
+                )),
             );
         }
         for (i, (name, state)) in stage_list.into_iter().enumerate() {
@@ -2762,13 +2860,8 @@ impl Workspace {
                 .child(div().flex_none().whitespace_nowrap().text_color(c.log_muted).child(key))
                 .child(ui::one_line(value).flex_1().text_right().text_color(c.log_fg))
         };
-        let mut summary = div()
-            .flex()
-            .flex_col()
-            .w_full()
-            .pad(px(7.0), px(0.0))
-            .border_t_1()
-            .border_color(c.card_border);
+        let mut summary =
+            div().flex().flex_col().w_full().pad(px(7.0), px(0.0)).border_t_1().border_color(c.card_border);
         for (name, value) in &run.facts {
             summary = summary.child(summary_row(name.clone(), value.clone()));
         }
@@ -2793,8 +2886,10 @@ impl Workspace {
         // with Ctrl / ⌘ + C or the right-click menu.
         let selection = self.output_selection.clone();
         selection.begin(&format!("{}@{:?}", run.title, run.started));
-        let texts: std::rc::Rc<Vec<SharedString>> = std::rc::Rc::new(run.lines.iter().map(|l| l.text.clone()).collect());
-        let (press, drag, release, release_out) = (selection.clone(), selection.clone(), selection.clone(), selection.clone());
+        let texts: std::rc::Rc<Vec<SharedString>> =
+            std::rc::Rc::new(run.lines.iter().map(|l| l.text.clone()).collect());
+        let (press, drag, release, release_out) =
+            (selection.clone(), selection.clone(), selection.clone(), selection.clone());
         let (keys, press_texts, key_texts) = (selection.clone(), texts.clone(), texts.clone());
         let mut lines = div()
             .id("output-lines")
@@ -2922,11 +3017,19 @@ impl Workspace {
     fn output_text_menu(&mut self, position: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.output_text_focus);
         let Some(run) = self.store.read(cx).runs.last() else { return };
-        let texts: std::rc::Rc<Vec<SharedString>> = std::rc::Rc::new(run.lines.iter().map(|l| l.text.clone()).collect());
+        let texts: std::rc::Rc<Vec<SharedString>> =
+            std::rc::Rc::new(run.lines.iter().map(|l| l.text.clone()).collect());
         let selection = self.output_selection.clone();
         let keys = dnnm_ui::keys::Os::CURRENT;
         let shortcut = |key: &str| {
-            Some(dnnm_ui::keys::label(keys, keys != dnnm_ui::keys::Os::Mac, false, false, keys == dnnm_ui::keys::Os::Mac, key))
+            Some(dnnm_ui::keys::label(
+                keys,
+                keys != dnnm_ui::keys::Os::Mac,
+                false,
+                false,
+                keys == dnnm_ui::keys::Os::Mac,
+                key,
+            ))
         };
         let (copy_sel, copy_texts) = (selection.clone(), texts.clone());
         let (all_sel, all_texts) = (selection.clone(), texts.clone());
@@ -3021,6 +3124,7 @@ impl Workspace {
             .flex()
             .items_center()
             .gap(px(6.0))
+            .flex_none()
             .min_w(sidebar_width)
             .child(dnnm_dialogs::tour::target(dnnm_dialogs::tour::TourPart::IisStatus, &self.tour_targets))
             .pad(px(0.0), px(10.0))
@@ -3090,6 +3194,9 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
                     .items_center()
                     .gap(px(16.0))
                     .pad(px(0.0), px(10.0))
@@ -3208,7 +3315,14 @@ impl Workspace {
                     .occlude()
                     .child(ui::line_icon(glyph, IconSize::Medium, color, cx))
                     // `min_w_0`: the text wraps in the toast's width instead of running past it.
-                    .child(div().flex_1().min_w_0().flex().flex_col().gap(px(8.0)).child(toast.text.clone())
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.0))
+                            .child(toast.text.clone())
                             .when(waiting > 0, |d| {
                                 d.child(
                                     div()
@@ -3217,22 +3331,19 @@ impl Workspace {
                                         .child(format!("{waiting} more - shown when you close this one")),
                                 )
                             })
-                            .when(
-                        toast.show_output,
-                        |d| {
-                            d.child(
-                                ui::link(SharedString::from(format!("toast-out-{id}")), "Show output", cx).on_click(
-                                    cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                        this.panel_visible = true;
-                                        this.store.update(cx, |s, cx| {
-                                            s.output_unseen_failure = false;
-                                            s.close_toast(id, cx);
-                                        });
-                                    }),
-                                ),
-                            )
-                        },
-                    ))
+                            .when(toast.show_output, |d| {
+                                d.child(
+                                    ui::link(SharedString::from(format!("toast-out-{id}")), "Show output", cx)
+                                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                            this.panel_visible = true;
+                                            this.store.update(cx, |s, cx| {
+                                                s.output_unseen_failure = false;
+                                                s.close_toast(id, cx);
+                                            });
+                                        })),
+                                )
+                            }),
+                    )
                     .child(
                         ui::icon_button(
                             SharedString::from(format!("toast-close-{id}")),
@@ -3262,14 +3373,12 @@ fn progress_bar(theme: &Theme) -> gpui::AnyElement {
         return track.bg(c.accent).into_any_element();
     }
     track
-        .child(
-            div().absolute().top_0().h_full().w(gpui::relative(0.35)).rounded(px(1.0)).bg(c.accent).with_animation(
-                "operation-progress",
-                gpui::Animation::new(std::time::Duration::from_millis(1400)).repeat().with_easing(ui::motion_easing),
-                // From just off the left end to just off the right one.
-                |bar, t| bar.left(gpui::relative(-0.35 + 1.35 * t)),
-            ),
-        )
+        .child(div().absolute().top_0().h_full().w(gpui::relative(0.35)).rounded(px(1.0)).bg(c.accent).with_animation(
+            "operation-progress",
+            gpui::Animation::new(std::time::Duration::from_millis(1400)).repeat().with_easing(ui::motion_easing),
+            // From just off the left end to just off the right one.
+            |bar, t| bar.left(gpui::relative(-0.35 + 1.35 * t)),
+        ))
         .into_any_element()
 }
 
@@ -3284,7 +3393,8 @@ fn layout_items_of(w: &Workspace, weak: gpui::WeakEntity<Workspace>, cx: &App) -
     let setting = |key: &'static str, value: &'static str| {
         let weak = weak.clone();
         move |_: &mut Window, cx: &mut App| {
-            let _ = weak.update(cx, |ws, cx| ws.store.update(cx, |s, cx| s.update_settings(|st| st.set(key, value), cx)));
+            let _ =
+                weak.update(cx, |ws, cx| ws.store.update(cx, |s, cx| s.update_settings(|st| st.set(key, value), cx)));
         }
     };
     let get = |key: &str| settings.get(key).unwrap_or_default().to_ascii_lowercase();
@@ -3305,9 +3415,12 @@ fn layout_items_of(w: &Workspace, weak: gpui::WeakEntity<Workspace>, cx: &App) -
         &mut items,
         "Visibility",
         vec![
-            PaletteItem::new("Menu Bar", setting("layout.menuBarVisible", if settings.menu_bar_visible() { "false" } else { "true" }))
-                .icon(layout("menu-bar", true))
-                .checked(settings.menu_bar_visible()),
+            PaletteItem::new(
+                "Menu Bar",
+                setting("layout.menuBarVisible", if settings.menu_bar_visible() { "false" } else { "true" }),
+            )
+            .icon(layout("menu-bar", true))
+            .checked(settings.menu_bar_visible()),
             // The page entries' column (VS Code's activity bar), then the two side bars, empty for now.
             PaletteItem::new("Activity Bar", move |_, cx| {
                 let _ = toggle_sidebar.update(cx, |ws, cx| ws.toggle_sidebar(cx));
@@ -3455,10 +3568,17 @@ fn terminal_style(settings: &dnnm_application::settings::Settings, cx: &App) -> 
 pub const MAC_CAPTION: f32 = 78.0;
 
 /// The command center's width: a share of the window, at most `max` (`SizeCommandCenter`).
-fn relative_width(window: &Window, share: f32, max: f32) -> gpui::Pixels {
-    let w = window.viewport_size().width * share;
-    if w > px(max) { px(max) } else { w }
+/// How wide the command center is in a window `window` wide: 38 % of it and at most 600, but clear of the buttons at the
+/// right (it is centred, so as much is left free at both sides). None when that leaves nothing to read; Ctrl+P still
+/// opens the list.
+fn command_center_width(window: gpui::Pixels) -> Option<gpui::Pixels> {
+    let free = window - px(TITLE_BUTTONS) * 2.0;
+    let width = (window * 0.38).min(px(600.0)).min(free);
+    (width >= px(60.0)).then_some(width)
 }
+
+/// Help, the four layout buttons and the window's own three, with the gaps between them.
+const TITLE_BUTTONS: f32 = 325.0;
 
 fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
@@ -3468,7 +3588,7 @@ fn plural(n: usize) -> &'static str {
 /// Byte-range matches in `lines` as the terminal's cells: (first column, columns, current) by line - a character a cell.
 fn terminal_marks(
     lines: &[String],
-    matches: &[dnnm_logs::search::Match],
+    matches: &[dnnm_wiring::site_logs::Match],
     current: Option<usize>,
 ) -> std::collections::HashMap<usize, Vec<(usize, usize, bool)>> {
     let mut marks: std::collections::HashMap<usize, Vec<(usize, usize, bool)>> = std::collections::HashMap::new();
@@ -3482,7 +3602,7 @@ fn terminal_marks(
 }
 
 fn clock(at: SystemTime) -> String {
-    dnnm_infrastructure::local_time::hms(at)
+    dnnm_wiring::desktop::hms(at)
 }
 
 /// A time as the Output says it (`OutputRun.DurationText`): "0.25s", "14.61s" once known, whole seconds while it still
@@ -3503,6 +3623,14 @@ fn span(d: Duration, running: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_command_center_stays_clear_of_the_buttons() {
+        assert_eq!(command_center_width(px(2000.0)), Some(px(600.0)));
+        assert_eq!(command_center_width(px(1180.0)), Some(px(1180.0) * 0.38));
+        assert_eq!(command_center_width(px(760.0)), Some(px(110.0)));
+        assert_eq!(command_center_width(px(700.0)), None);
+    }
 
     #[test]
     fn times_read_as_the_output_says_them() {

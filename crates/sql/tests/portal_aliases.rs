@@ -13,9 +13,9 @@ use std::collections::HashMap;
 
 use dnnm_application::operation::CancelToken;
 use dnnm_application::use_cases::portal_aliases;
-use dnnm_sql::{DatabaseConnection, DatabaseKind, DockerOptions, SqlAuthentication};
 use dnnm_sql::container::SqlServerService;
 use dnnm_sql::provisioner::DatabaseProvisioner;
+use dnnm_sql::{DatabaseConnection, DatabaseKind, DockerOptions, SqlAuthentication};
 
 const DB: &str = "dnnm_alias_test";
 
@@ -66,7 +66,8 @@ fn a_live_site_brought_here_and_exported_again() {
         default_port: port.parse().unwrap(),
         ..DockerOptions::default()
     });
-    let mut db = DatabaseConnection::new(DatabaseKind::SqlServer, &format!("localhost,{port}"), DB, SqlAuthentication::Sql);
+    let mut db =
+        DatabaseConnection::new(DatabaseKind::SqlServer, &format!("localhost,{port}"), DB, SqlAuthentication::Sql);
     db.user = "sa".into();
     db.password = password.into();
     let cancel = CancelToken::new();
@@ -99,7 +100,10 @@ fn a_live_site_brought_here_and_exported_again() {
             "grootvlaardingsdictee.bondtest.nl"
         ]
     );
-    assert_eq!(here[&5], ["*rotary-vlaardingen.goededoelen.dnndev.me", "rotaryvlaardingen.bondtest.nl", "www.rotary-vlaardingen.nl"]);
+    assert_eq!(
+        here[&5],
+        ["*rotary-vlaardingen.goededoelen.dnndev.me", "rotaryvlaardingen.bondtest.nl", "www.rotary-vlaardingen.nl"]
+    );
     let (_, noted) = DatabaseProvisioner.portal_aliases(&db, None).unwrap();
     assert_eq!(noted[&5], "www.rotary-vlaardingen.nl");
     assert_eq!(noted.len(), 5, "portal 3 had no live alias");

@@ -64,14 +64,18 @@ pub fn kind(name: &str) -> (Glyph, Tint) {
         "scss" | "sass" | "less" => (T("#"), Tint::Pink),
         "html" | "htm" => (T("<>"), Tint::Orange),
         "aspx" | "ascx" | "master" | "asmx" | "ashx" | "asax" => (T("<>"), Tint::Purple),
-        "xml" | "xsl" | "xslt" | "dnn" | "xsd" | "csproj" | "vbproj" | "sln" | "targets" | "props" => (T("<>"), Tint::Green),
+        "xml" | "xsl" | "xslt" | "dnn" | "xsd" | "csproj" | "vbproj" | "sln" | "targets" | "props" => {
+            (T("<>"), Tint::Green)
+        }
         "resx" | "resources" => (I(Icon::Globe), Tint::Blue),
         "config" | "ini" | "yml" | "yaml" | "toml" | "env" | "gitignore" | "gitattributes" | "editorconfig" => {
             (I(Icon::Settings), Tint::Muted)
         }
         "sql" | "sqldataprovider" | "mdf" | "ldf" | "db" | "sqlite" | "bak" => (I(Icon::Database), Tint::Pink),
         "svg" => (I(Icon::Image), Tint::Orange),
-        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "ico" | "webp" | "avif" | "tif" | "tiff" => (I(Icon::Image), Tint::Purple),
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "ico" | "webp" | "avif" | "tif" | "tiff" => {
+            (I(Icon::Image), Tint::Purple)
+        }
         "zip" | "rar" | "7z" | "gz" | "tar" | "tgz" | "nupkg" => (I(Icon::Archive), Tint::Yellow),
         "dll" | "exe" | "pdb" => (I(Icon::Container), Tint::Blue),
         "woff" | "woff2" | "ttf" | "otf" | "eot" => (T("Aa"), Tint::Red),

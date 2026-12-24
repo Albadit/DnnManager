@@ -1,14 +1,14 @@
 //! A project's Details (`Pages/Projects/ProjectView.xaml`): over the Projects table, its name, state and address,
 //! Start / Stop / Restart / Open site / Open folder, and the tabs General, IIS, DNN, Database and Advanced - each a
-//! list of sections (`InspectorPanel`) from `dnnm_diagnostics`, read off the UI thread.
+//! list of sections (`InspectorPanel`) from `dnnm_wiring::details`, read off the UI thread.
 
-use dnnm_ui::px;
 use dnnm_ui::Icon;
+use dnnm_ui::px;
 use gpui::{ClickEvent, Context, Entity, EventEmitter, FontWeight, Hsla, SharedString, Task, Window, div, prelude::*};
 
 use dnnm_application::project::{SiteRunState, view};
 use dnnm_application::use_cases::SiteAction;
-use dnnm_diagnostics::{Health, ProjectSnapshot, Section, TabKind};
+use dnnm_wiring::details::{self, DetectedIssue, Health, ProjectSnapshot, Section, TabKind};
 
 use crate::store::{Store, ToastKind};
 use dnnm_ui::theme::Theme;
@@ -28,13 +28,12 @@ pub struct ProjectViewMenu(pub gpui::Point<gpui::Pixels>, pub gpui::Corner);
 
 impl EventEmitter<ProjectViewMenu> for ProjectView {}
 
-
 pub struct ProjectView {
     store: Entity<Store>,
     pub name: String,
     tab: TabKind,
     snapshot: Option<ProjectSnapshot>,
-    issues: Vec<dnnm_diagnostics::DetectedIssue>,
+    issues: Vec<DetectedIssue>,
     /// Where the ⋮ button is: its menu opens under it.
     more_anchor: ui::Anchor,
     /// The page's keyboard: it takes it as it opens, so Esc goes back and Tab starts at its buttons.
@@ -74,36 +73,26 @@ impl ProjectView {
         let store = self.store.read(cx);
         let Some(project) = store.projects.iter().find(|p| p.name == self.name).cloned() else { return };
         let iis = store.iis().clone();
-        let backups = dnnm_infrastructure::paths::app_data_directory().join("backups").join(&project.name);
         self._read = Some(cx.spawn(async move |this, cx| {
-            let snapshot = cx
-                .background_executor()
-                .spawn(async move { dnnm_diagnostics::snapshot::read_local(&project, &*iis, Some(&backups), None) })
-                .await;
+            let snapshot = cx.background_executor().spawn(async move { details::read_local(&project, &*iis) }).await;
             let needs_database = snapshot.needs_database();
             let directory = snapshot.project.directory.clone();
             let _ = this.update(cx, |v, cx| {
-                v.issues = dnnm_diagnostics::tabs::issues(&snapshot);
+                v.issues = details::issues(&snapshot);
                 v.snapshot = Some(snapshot);
                 cx.notify();
             });
             // Then the database, with the site's own connection - its tabs show "Reading…" until it answers.
             if needs_database {
-                let inspection = cx
-                    .background_executor()
-                    .spawn(async move {
-                        dnnm_infrastructure::web_config::read_database_connection(&directory.join("web.config"))
-                            .ok()
-                            .map(|c| dnnm_wiring::database_inspector::inspect_database(&c))
-                    })
-                    .await;
+                let inspection =
+                    cx.background_executor().spawn(async move { details::read_database(&directory) }).await;
                 let _ = this.update(cx, |v, cx| {
                     // Taken only with an inspection to add - else the snapshot stays as read.
                     if let Some(inspection) = inspection
                         && let Some(snapshot) = v.snapshot.take()
                     {
                         let snapshot = snapshot.with_database(inspection);
-                        v.issues = dnnm_diagnostics::tabs::issues(&snapshot);
+                        v.issues = details::issues(&snapshot);
                         v.snapshot = Some(snapshot);
                     }
                     cx.notify();
@@ -117,8 +106,8 @@ impl ProjectView {
             self.read(cx);
         }
         match &self.snapshot {
-            None => dnnm_diagnostics::model::reading(),
-            Some(s) => dnnm_diagnostics::tabs::tab(s, self.tab, &self.issues),
+            None => details::reading(),
+            Some(s) => details::tab(s, self.tab, &self.issues),
         }
     }
 
@@ -151,7 +140,7 @@ impl ProjectView {
                     let url = url.to_string();
                     ui::link(SharedString::from(format!("row-{index}-{r}")), row.value.clone(), cx)
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            if let Err(e) = dnnm_infrastructure::shell::open_url(&url) {
+                            if let Err(e) = dnnm_wiring::desktop::open_url(&url) {
                                 this.store.update(cx, |s, cx| s.toast(ToastKind::Error, e, false, cx));
                             }
                         }))
@@ -182,20 +171,19 @@ impl ProjectView {
                             .items_start()
                             .flex_1()
                             .min_w_0()
-                            .child(div().flex_none().w(px(16.0)).pad(px(5.0), px(0.0)).when_some(color, |d, col| {
-                                d.child(div().size(px(7.0)).rounded_full().bg(col))
-                            }))
                             .child(
                                 div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .flex_col()
-                                    .child(value)
-                                    .when_some(row.detail.clone().filter(|_| problem), |d, detail| {
-                                        d.child(div().text_size(theme.text.hint).text_color(c.text_muted).child(detail))
-                                    }),
-                            ),
+                                    .flex_none()
+                                    .w(px(16.0))
+                                    .pad(px(5.0), px(0.0))
+                                    .when_some(color, |d, col| d.child(div().size(px(7.0)).rounded_full().bg(col))),
+                            )
+                            .child(div().flex_1().min_w_0().flex().flex_col().child(value).when_some(
+                                row.detail.clone().filter(|_| problem),
+                                |d, detail| {
+                                    d.child(div().text_size(theme.text.hint).text_color(c.text_muted).child(detail))
+                                },
+                            )),
                     ),
             );
         }
@@ -213,7 +201,13 @@ impl ProjectView {
             let widths: Vec<gpui::Pixels> = (0..columns)
                 .map(|i| {
                     let longest = std::iter::once(table.columns.get(i).map(|h| h.chars().count()).unwrap_or(0))
-                        .chain(table.rows.iter().filter_map(|r| r.cells.get(i)).flat_map(|t| t.lines().map(|l| l.chars().count())))
+                        .chain(
+                            table
+                                .rows
+                                .iter()
+                                .filter_map(|r| r.cells.get(i))
+                                .flat_map(|t| t.lines().map(|l| l.chars().count())),
+                        )
                         .max()
                         .unwrap_or(0);
                     px((longest as f32 * 7.2 + 24.0).clamp(56.0, 420.0))
@@ -240,9 +234,13 @@ impl ProjectView {
                 let mut line = div().flex().items_start().pad(px(3.0), px(0.0));
                 if with_health {
                     let color = Self::health_color(row.health, &c);
-                    line = line.child(div().flex_none().w(px(16.0)).pad(px(6.0), px(0.0)).when_some(color, |d, col| {
-                        d.child(div().size(px(7.0)).rounded_full().bg(col))
-                    }));
+                    line = line.child(
+                        div()
+                            .flex_none()
+                            .w(px(16.0))
+                            .pad(px(6.0), px(0.0))
+                            .when_some(color, |d, col| d.child(div().size(px(7.0)).rounded_full().bg(col))),
+                    );
                 }
                 let mut cells = div().flex().flex_1().min_w_0().gap(px(8.0));
                 for (i, text) in row.cells.iter().enumerate() {
@@ -254,7 +252,9 @@ impl ProjectView {
                         .whitespace_nowrap()
                         .child(text.clone())
                         .when(last, |d| d.flex_1().min_w(px(56.0)))
-                        .when(!last, |d| d.flex_shrink().min_w(px(32.0)).w(widths.get(i).copied().unwrap_or(px(180.0)) - px(8.0)))
+                        .when(!last, |d| {
+                            d.flex_shrink().min_w(px(32.0)).w(widths.get(i).copied().unwrap_or(px(180.0)) - px(8.0))
+                        })
                         .when_some(row.detail.clone().filter(|_| last), |d, tip| d.tip(tip));
                     cells = cells.child(cell);
                 }
@@ -351,7 +351,7 @@ impl Render for ProjectView {
                                         let url = url.clone();
                                         d.child(ui::link("details-url", url.clone(), cx).tip("Open site").on_click(
                                             cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                                if let Err(e) = dnnm_infrastructure::shell::open_url(&url) {
+                                                if let Err(e) = dnnm_wiring::desktop::open_url(&url) {
                                                     this.store.update(cx, |s, cx| s.toast(ToastKind::Error, e, false, cx));
                                                 }
                                             }),
@@ -407,7 +407,7 @@ impl Render for ProjectView {
                     .child(
                         header_button("details-site", Icon::Globe, "Open site", "Open the website in your browser", !url.is_empty())
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                if let Err(e) = dnnm_infrastructure::shell::open_url(&url) {
+                                if let Err(e) = dnnm_wiring::desktop::open_url(&url) {
                                     this.store.update(cx, |s, cx| s.toast(ToastKind::Error, e, false, cx));
                                 }
                             })),
@@ -415,7 +415,7 @@ impl Render for ProjectView {
                     .child(
                         header_button("details-folder", Icon::Folder, "Open folder", "Open the website's files in File Explorer", true)
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                if let Err(e) = dnnm_infrastructure::shell::open_folder(&dir) {
+                                if let Err(e) = dnnm_wiring::desktop::open_folder(&dir) {
                                     this.store.update(cx, |s, cx| s.toast(ToastKind::Error, e, false, cx));
                                 }
                             })),
@@ -469,11 +469,19 @@ impl Render for ProjectView {
         for action in edits.iter().copied() {
             let name = self.name.clone();
             buttons = buttons.child(
-                ui::button(SharedString::from(format!("edit-{}", action.label())), action.label(), ui::ButtonKind::Secondary, can_edit, cx)
-                    .tip(action.tooltip())
-                    .when(can_edit, |b| {
-                        b.on_click(cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(ProjectViewAction(action, name.clone()))))
-                    }),
+                ui::button(
+                    SharedString::from(format!("edit-{}", action.label())),
+                    action.label(),
+                    ui::ButtonKind::Secondary,
+                    can_edit,
+                    cx,
+                )
+                .tip(action.tooltip())
+                .when(can_edit, |b| {
+                    b.on_click(
+                        cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(ProjectViewAction(action, name.clone()))),
+                    )
+                }),
             );
         }
         // The tabs on the left, the tab's edit buttons on the right of the same line - over the line under them.
@@ -508,7 +516,7 @@ impl Render for ProjectView {
                     .gap(px(14.0))
                     .pad(px(12.0), px(28.0))
                     .child(div().flex().flex_col().gap(px(10.0)).child(header).child(tab_bar))
-                    .child(div().id("details-content").flex_1().min_h_0().overflow_y_scroll().child(content)),
+                    .child(ui::focus::scroll_area("details-content", div().flex_1().min_h_0().child(content))),
             )
     }
 }

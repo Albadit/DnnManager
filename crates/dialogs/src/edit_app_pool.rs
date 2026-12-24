@@ -8,7 +8,10 @@ use dnnm_ui::px;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui::{AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription, Window, div, prelude::*};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString,
+    Subscription, Window, div, prelude::*,
+};
 
 use dnnm_application::iis::IisPoolSettings;
 use dnnm_application::use_cases::edit_app_pool::EditAppPoolRequest;

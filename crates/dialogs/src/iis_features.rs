@@ -2,15 +2,18 @@
 //! enables, a row each - how it is shown and its Windows feature name - added, removed, or the defaults again. Emits
 //! `DialogEvent::Done(features)` only when something changed and every row is right.
 
-use dnnm_ui::px;
 use dnnm_ui::Icon;
-use gpui::{App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription, Window, div, prelude::*};
+use dnnm_ui::px;
+use gpui::{
+    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription, Window, div,
+    prelude::*,
+};
 
-use dnnm_system::prereq::{IisFeature, default_features, is_iis_feature_name};
 use dnnm_ui::dialog::{self, DialogEvent};
 use dnnm_ui::text_input::{TextChanged, TextInput};
 use dnnm_ui::theme::Theme;
 use dnnm_ui::{self as ui, Tip};
+use dnnm_wiring::prerequisites::{IisFeature, default_features, is_iis_feature_name};
 
 /// A row as typed: (shown as, Windows feature name).
 pub type FeatureRow = (String, String);
@@ -123,7 +126,7 @@ impl Render for IisFeaturesDialog {
         let features = features_of(&typed);
         let ok = problem.is_none() && self.changed(&features);
 
-        let mut list = div().id("iis-feature-rows").flex().flex_col().gap(px(6.0)).max_h(px(420.0)).overflow_y_scroll();
+        let mut list = div().flex().flex_col().gap(px(6.0)).max_h(px(420.0));
         for (i, row) in self.rows.iter().enumerate() {
             list = list.child(
                 div()
@@ -181,7 +184,7 @@ impl Render for IisFeaturesDialog {
                             .child(div().w(px(230.0)).child(dialog::label("Shown as", cx)))
                             .child(div().child(dialog::label("Windows feature name", cx))),
                     )
-                    .child(list),
+                    .child(ui::focus::scroll_area("iis-feature-rows", list)),
             )
             .child(
                 div()
@@ -204,16 +207,12 @@ impl Render for IisFeaturesDialog {
         let buttons = div()
             .flex()
             .gap(px(8.0))
-            .child(
-                ui::button("dialog-ok", "Save", ui::ButtonKind::Primary, ok, cx)
-                    .tip("Save (Enter)")
-                    .when(ok, |b| {
-                        b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            let features = features_of(&this.typed(cx));
-                            cx.emit(DialogEvent::Done(features));
-                        }))
-                    }),
-            )
+            .child(ui::button("dialog-ok", "Save", ui::ButtonKind::Primary, ok, cx).tip("Save (Enter)").when(ok, |b| {
+                b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    let features = features_of(&this.typed(cx));
+                    cx.emit(DialogEvent::Done(features));
+                }))
+            }))
             .child(
                 ui::button("dialog-cancel", "Cancel", ui::ButtonKind::Secondary, true, cx)
                     .tip("Cancel (Esc)")

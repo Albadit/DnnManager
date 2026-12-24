@@ -10,7 +10,10 @@ use dnnm_ui::px;
 use dnnm_ui::{Icon, IconSize};
 use std::fmt;
 
-use gpui::{App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription, Window, div, prelude::*};
+use gpui::{
+    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription,
+    Window, div, prelude::*,
+};
 
 use dnnm_ui::dialog::{self, DialogEvent};
 use dnnm_ui::text_input::{TextChanged, TextInput};
@@ -50,7 +53,7 @@ pub fn password_problem(password: &str, again: &str) -> Option<String> {
     if password.is_empty() {
         return None;
     }
-    dnnm_dnn::install::password_problem(password)
+    dnnm_wiring::prerequisites::password_problem(password)
         .or_else(|| (!again.is_empty() && again != password).then(|| "The two passwords aren't the same.".into()))
 }
 
@@ -104,7 +107,7 @@ impl HostPasswordDialog {
     }
 
     fn generate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let generated = dnnm_dnn::install::generate_password(16);
+        let generated = dnnm_wiring::prerequisites::generate_password(16);
         self.password.update(cx, |f, cx| {
             f.set_password(&generated, cx);
             f.reveal(window, cx);
@@ -161,24 +164,22 @@ impl Render for HostPasswordDialog {
             .child(div().w_full().child(intro(&self.site, &self.hosts)))
             // Only when there is a choice: a site with one host account names it in the intro instead.
             .when(self.hosts.len() != 1, |d| {
-                d.child(
-                    stack(4.0).child(dialog::label("Host account", cx)).child(dialog::select(
-                        "host-account-box",
-                        chosen,
-                        self.open,
-                        options,
-                        cx.listener(|this, open: &bool, _, cx| {
-                            this.open = *open;
-                            cx.notify();
-                        }),
-                        cx.listener(|this, i: &usize, _, cx| {
-                            this.chosen = Some(*i);
-                            this.refused = None;
-                            cx.notify();
-                        }),
-                        cx,
-                    )),
-                )
+                d.child(stack(4.0).child(dialog::label("Host account", cx)).child(dialog::select(
+                    "host-account-box",
+                    chosen,
+                    self.open,
+                    options,
+                    cx.listener(|this, open: &bool, _, cx| {
+                        this.open = *open;
+                        cx.notify();
+                    }),
+                    cx.listener(|this, i: &usize, _, cx| {
+                        this.chosen = Some(*i);
+                        this.refused = None;
+                        cx.notify();
+                    }),
+                    cx,
+                )))
             })
             .child(
                 stack(4.0)

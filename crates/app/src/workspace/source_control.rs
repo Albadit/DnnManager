@@ -42,7 +42,12 @@ impl SourceControlBackend for Backend {
         wiring::read_both(&self.0, project_dir, env, path, cancel)
     }
 
-    fn reclassify_local(&self, project_dir: &std::path::Path, env: &Environment, last: &[Entry]) -> Result<Vec<Entry>, String> {
+    fn reclassify_local(
+        &self,
+        project_dir: &std::path::Path,
+        env: &Environment,
+        last: &[Entry],
+    ) -> Result<Vec<Entry>, String> {
         wiring::reclassify_local(&self.0, project_dir, env, last)
     }
 
@@ -59,7 +64,7 @@ const SERVER_KEY: &str = "sourceControl.server";
 const QUIET: std::time::Duration = std::time::Duration::from_millis(800);
 
 fn now_text() -> String {
-    dnnm_infrastructure::local_time::hms(std::time::SystemTime::now())
+    dnnm_wiring::desktop::hms(std::time::SystemTime::now())
 }
 
 impl Workspace {
@@ -69,7 +74,7 @@ impl Workspace {
         self.source_control_watch = None;
         let Some(folder) = folder.filter(|f| f.is_dir()) else { return };
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
-        let watcher = match dnnm_infrastructure::source_control::watch(&folder, move || {
+        let watcher = match wiring::watch(&folder, move || {
             let _ = tx.unbounded_send(());
         }) {
             Ok(w) => w,
@@ -102,7 +107,11 @@ impl Workspace {
     }
 
     /// The page, made the first time.
-    pub(super) fn source_control_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<SourceControlPage> {
+    pub(super) fn source_control_page(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<SourceControlPage> {
         if let Some(page) = &self.source_control {
             return page.clone();
         }
@@ -177,7 +186,12 @@ impl Workspace {
                         move |outcome, cx| {
                             let _ = weak.update(cx, |p, cx| match outcome {
                                 Outcome::Finished => {
-                                    let entries = found.lock().ok().and_then(|mut f| f.take()).map(|s| s.entries).unwrap_or_default();
+                                    let entries = found
+                                        .lock()
+                                        .ok()
+                                        .and_then(|mut f| f.take())
+                                        .map(|s| s.entries)
+                                        .unwrap_or_default();
                                     p.set_scan(&env_id, entries, now_text(), cx);
                                 }
                                 Outcome::Cancelled => p.set_status(Status::NotCompared, cx),
@@ -218,7 +232,7 @@ impl Workspace {
                 );
             }
             SourceControlEvent::EditEnvironment { env, is_new } => {
-                let has_secret = !is_new && wiring::has_secret(&env);
+                let has_secret = !is_new && wiring::has_secret(&self.store.read(cx).services(), &env);
                 let view = cx.new(|cx| EnvironmentDialog::new(env, is_new, has_secret, window, cx));
                 self.show_dialog(
                     view,
@@ -229,7 +243,12 @@ impl Workspace {
                                 let id = edit.env.id.clone();
                                 let _ = weak.update(cx, |p, cx| p.reload_environments(Some(id), cx));
                                 ws.store.update(cx, |s, cx| {
-                                    s.toast(ToastKind::Success, format!("Saved the server {}", edit.env.name), false, cx)
+                                    s.toast(
+                                        ToastKind::Success,
+                                        format!("Saved the server {}", edit.env.name),
+                                        false,
+                                        cx,
+                                    )
                                 });
                             }
                             Err(e) => ws.store.update(cx, |s, cx| s.toast(ToastKind::Error, e, false, cx)),
@@ -309,9 +328,7 @@ impl Workspace {
             }),
             SourceControlEvent::OpenFolder(project) => {
                 let folder = wiring::server_backups(&project.to_string_lossy());
-                if let Err(e) = std::fs::create_dir_all(&folder).map_err(|e| e.to_string()).and_then(|_| {
-                    dnnm_infrastructure::shell::open_folder(&folder)
-                }) {
+                if let Err(e) = dnnm_wiring::desktop::open_own_folder(&folder) {
                     self.store.update(cx, |s, cx| s.toast(ToastKind::Error, e, false, cx));
                 }
             }

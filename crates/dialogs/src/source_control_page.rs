@@ -23,9 +23,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Bounds, ClickEvent, Context, DragMoveEvent, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, Pixels, ScrollStrategy, ScrollWheelEvent, SharedString, Subscription, Task, UniformListScrollHandle, Window, div,
-    prelude::*, uniform_list,
+    App, Bounds, ClickEvent, Context, DragMoveEvent, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, ScrollStrategy, ScrollWheelEvent, SharedString,
+    Subscription, Task, UniformListScrollHandle, Window, div, prelude::*, uniform_list,
 };
 
 use dnnm_application::operation::CancelToken;
@@ -44,8 +44,13 @@ use crate::source_control_list::{self as list, Filter, Row};
 pub trait SourceControlBackend: Send + Sync {
     fn environments(&self, project: &str) -> Result<Vec<Environment>, String>;
     fn history(&self, env: &Environment) -> Result<Vec<HistoryLine>, String>;
-    fn read_both(&self, project_dir: &Path, env: &Environment, path: &str, cancel: &CancelToken)
-    -> Result<BothCopies, String>;
+    fn read_both(
+        &self,
+        project_dir: &Path,
+        env: &Environment,
+        path: &str,
+        cancel: &CancelToken,
+    ) -> Result<BothCopies, String>;
     /// The comparison again from the project and the last comparison's server side - no connection.
     fn reclassify_local(&self, project_dir: &Path, env: &Environment, last: &[Entry]) -> Result<Vec<Entry>, String>;
     /// The last comparison again without connecting: when the server was listed, and the entries; None before one.
@@ -56,20 +61,38 @@ pub trait SourceControlBackend: Send + Sync {
 #[derive(Debug, Clone)]
 pub enum SourceControlEvent {
     /// Compare the project with the environment's server (an operation).
-    Scan { project_dir: PathBuf, env: Environment },
+    Scan {
+        project_dir: PathBuf,
+        env: Environment,
+    },
     /// Send these files (an operation), then compare again.
-    Transfer { project_dir: PathBuf, env: Environment, items: Vec<TransferItem>, title: String },
+    Transfer {
+        project_dir: PathBuf,
+        env: Environment,
+        items: Vec<TransferItem>,
+        title: String,
+    },
     /// Open the environment dialog for `env` - a new one when `is_new`.
-    EditEnvironment { env: Environment, is_new: bool },
+    EditEnvironment {
+        env: Environment,
+        is_new: bool,
+    },
     DeleteEnvironment(Environment),
     /// Open a folder (the server backups).
     OpenFolder(PathBuf),
     /// Merge a conflict by hand: both copies with markers in the project's file, opened in an editor.
-    Merge { project_dir: PathBuf, env: Environment, path: String },
+    Merge {
+        project_dir: PathBuf,
+        env: Environment,
+        path: String,
+    },
     /// Watch this project's folder (None: nothing) - a change there re-checks the list ([`SourceControlPage::local_changed`]).
     Watch(Option<PathBuf>),
     /// The project and server chosen by hand - to be chosen again next time ([`SourceControlPage::restore`]).
-    Chosen { project: Option<String>, env: Option<String> },
+    Chosen {
+        project: Option<String>,
+        env: Option<String>,
+    },
 }
 
 /// Where the page is with its environment.
@@ -268,7 +291,8 @@ impl SourceControlPage {
                 }
                 if let Ok(Some((at, entries))) = found {
                     this.entries = entries;
-                    this.status = Status::Compared { at: format!("{} (saved - Refresh to read the server)", time_text(at)) };
+                    this.status =
+                        Status::Compared { at: format!("{} (saved - Refresh to read the server)", time_text(at)) };
                     cx.notify();
                 }
             });
@@ -491,19 +515,22 @@ impl SourceControlPage {
 
     /// The server's copy in place of the project's (a local change thrown away).
     fn revert_local(&mut self, entries: Vec<Entry>, cx: &mut Context<Self>) {
-        let entries: Vec<Entry> = entries.into_iter().filter(|e| e.remote.is_some() && e.change != Change::Unchanged).collect();
+        let entries: Vec<Entry> =
+            entries.into_iter().filter(|e| e.remote.is_some() && e.change != Change::Unchanged).collect();
         let title = format!("Revert {} file(s) to the server's copy", entries.len());
         self.send(entries, Action::Download, true, title, cx);
     }
 
     fn keep_local(&mut self, entries: Vec<Entry>, cx: &mut Context<Self>) {
-        let entries: Vec<Entry> = entries.into_iter().filter(|e| e.change == Change::Conflict && e.local.is_some()).collect();
+        let entries: Vec<Entry> =
+            entries.into_iter().filter(|e| e.change == Change::Conflict && e.local.is_some()).collect();
         let title = format!("Keep the project's copy of {} file(s)", entries.len());
         self.send(entries, Action::Upload, true, title, cx);
     }
 
     fn keep_server(&mut self, entries: Vec<Entry>, cx: &mut Context<Self>) {
-        let entries: Vec<Entry> = entries.into_iter().filter(|e| e.change == Change::Conflict && e.remote.is_some()).collect();
+        let entries: Vec<Entry> =
+            entries.into_iter().filter(|e| e.change == Change::Conflict && e.remote.is_some()).collect();
         let title = format!("Keep the server's copy of {} file(s)", entries.len());
         self.send(entries, Action::Download, true, title, cx);
     }
@@ -645,8 +672,11 @@ impl SourceControlPage {
         match self.tab().map(|t| &t.state) {
             Some(DiffState::Text(text)) => {
                 let (left, right) = source_control_diff::halves(width, self.split);
-                source_control_diff::overflow(text.widest.0, self.char_width, left)
-                    .max(source_control_diff::overflow(text.widest.1, self.char_width, right))
+                source_control_diff::overflow(text.widest.0, self.char_width, left).max(source_control_diff::overflow(
+                    text.widest.1,
+                    self.char_width,
+                    right,
+                ))
             }
             Some(DiffState::File(file)) => source_control_diff::overflow(file.widest, self.char_width, width),
             _ => Pixels::ZERO,
@@ -774,8 +804,10 @@ impl SourceControlPage {
         let rows = self.rows();
         let Some(row) = rows.get(index) else { return };
         // A row outside the selection becomes it.
-        let paths: Vec<String> =
-            list::files_in(row, &self.entries, &self.filter).into_iter().map(|i| self.entries[i].path.clone()).collect();
+        let paths: Vec<String> = list::files_in(row, &self.entries, &self.filter)
+            .into_iter()
+            .map(|i| self.entries[i].path.clone())
+            .collect();
         if !paths.iter().all(|p| self.selected.contains(p)) {
             self.selected = paths.into_iter().collect();
             self.anchor = Some(index);
@@ -783,7 +815,9 @@ impl SourceControlPage {
         self.cursor = Some(index);
         let chosen: Vec<Entry> = self.selected_entries().into_iter().cloned().collect();
         let weak = cx.entity().downgrade();
-        let item = |label: String, enabled: bool, run: fn(&mut SourceControlPage, Vec<Entry>, &mut Context<SourceControlPage>)| {
+        let item = |label: String,
+                    enabled: bool,
+                    run: fn(&mut SourceControlPage, Vec<Entry>, &mut Context<SourceControlPage>)| {
             let (weak, chosen) = (weak.clone(), chosen.clone());
             MenuItem::new(label, move |_, cx| {
                 let chosen = chosen.clone();
@@ -796,7 +830,8 @@ impl SourceControlPage {
         let uploads = count(|e| e.change.uploads());
         let downloads = count(|e| e.change.downloads());
         let conflicts = count(|e| e.change == Change::Conflict);
-        let revertible = count(|e| e.remote.is_some() && matches!(e.change, Change::Modified | Change::Conflict | Change::Deleted));
+        let revertible =
+            count(|e| e.remote.is_some() && matches!(e.change, Change::Modified | Change::Conflict | Change::Deleted));
         let deletions = count(|e| e.change == Change::Deleted);
         let staged_paths = self.filter.staged.clone();
         let stageable = chosen.iter().filter(|e| list::stageable(e.change) && !staged_paths.contains(&e.path)).count();
@@ -809,8 +844,12 @@ impl SourceControlPage {
             })
             .bold(),
             MenuItem::Separator,
-            item(format!("Stage Changes ({stageable})"), stageable > 0, |page, chosen, cx| page.stage(chosen, true, cx)),
-            item(format!("Unstage Changes ({unstageable})"), unstageable > 0, |page, chosen, cx| page.stage(chosen, false, cx)),
+            item(format!("Stage Changes ({stageable})"), stageable > 0, |page, chosen, cx| {
+                page.stage(chosen, true, cx)
+            }),
+            item(format!("Unstage Changes ({unstageable})"), unstageable > 0, |page, chosen, cx| {
+                page.stage(chosen, false, cx)
+            }),
             MenuItem::Separator,
             item(format!("Upload ({uploads})"), uploads > 0, |page, chosen, cx| {
                 let entries = chosen.into_iter().filter(|e| e.change.uploads()).collect::<Vec<_>>();
@@ -834,7 +873,9 @@ impl SourceControlPage {
                     let _ = weak.update(cx, |page, cx| page.merge(&one, cx));
                 }));
             }
-            items.push(item(format!("Keep mine - upload ({conflicts})"), true, |page, chosen, cx| page.keep_local(chosen, cx)));
+            items.push(item(format!("Keep mine - upload ({conflicts})"), true, |page, chosen, cx| {
+                page.keep_local(chosen, cx)
+            }));
             items.push(item(format!("Keep the server's - download ({conflicts})"), true, |page, chosen, cx| {
                 page.keep_server(chosen, cx)
             }));
@@ -874,7 +915,9 @@ impl SourceControlPage {
             }),
             MenuItem::Separator,
             item(&format!("Upload all changes ({uploads})"), uploads > 0, |page, cx| page.upload_all(cx)),
-            item(&format!("Download all server changes ({downloads})"), downloads > 0, |page, cx| page.download_all(cx)),
+            item(&format!("Download all server changes ({downloads})"), downloads > 0, |page, cx| {
+                page.download_all(cx)
+            }),
             item(&format!("Delete on server the files deleted here… ({deletions})"), deletions > 0, |page, cx| {
                 let entries = page.entries.iter().filter(|e| e.change == Change::Deleted).cloned().collect();
                 page.delete_on_server(entries, cx)
@@ -885,11 +928,15 @@ impl SourceControlPage {
                 page.cursor = None;
                 cx.notify();
             }),
-            item(if self.filter.unchanged { "Hide unchanged files" } else { "Show unchanged files" }, true, |page, cx| {
-                page.filter.unchanged = !page.filter.unchanged;
-                page.cursor = None;
-                cx.notify();
-            }),
+            item(
+                if self.filter.unchanged { "Hide unchanged files" } else { "Show unchanged files" },
+                true,
+                |page, cx| {
+                    page.filter.unchanged = !page.filter.unchanged;
+                    page.cursor = None;
+                    cx.notify();
+                },
+            ),
             MenuItem::Separator,
             item("Show history", has_env, |page, cx| page.show_history(cx)),
             item("Open the server backups folder", has_env, |page, cx| {
@@ -953,7 +1000,11 @@ impl SourceControlPage {
         let at = self.cursor.unwrap_or(0).min(last);
         match key {
             "down" | "up" => {
-                let next = if key == "down" { (at + usize::from(self.cursor.is_some())).min(last) } else { at.saturating_sub(1) };
+                let next = if key == "down" {
+                    (at + usize::from(self.cursor.is_some())).min(last)
+                } else {
+                    at.saturating_sub(1)
+                };
                 if m.shift {
                     if self.anchor.is_none() {
                         self.anchor = Some(at);
@@ -966,7 +1017,8 @@ impl SourceControlPage {
                 self.list_scroll.scroll_to_item(next, ScrollStrategy::Center);
             }
             "left" | "right" => {
-                let collapsed = matches!(rows[at], Row::Folder { collapsed: true, .. } | Row::Section { collapsed: true, .. });
+                let collapsed =
+                    matches!(rows[at], Row::Folder { collapsed: true, .. } | Row::Section { collapsed: true, .. });
                 if rows[at].key().is_some() && (key == "right") == collapsed {
                     self.toggle_collapsed(&rows[at], cx);
                 }
@@ -1093,7 +1145,7 @@ fn change_color(change: Change, cx: &App) -> gpui::Hsla {
 /// A Unix time as the user's date and time.
 fn time_text(seconds: i64) -> String {
     let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds.max(0) as u64);
-    dnnm_infrastructure::local_time::short_date_time(at)
+    dnnm_wiring::desktop::short_date_time(at)
 }
 
 /// The search box over the list, as Settings draws its own.
@@ -1282,15 +1334,17 @@ impl SourceControlPage {
             _ if to_commit == 0 => "Nothing staged: stage changes (+) to commit them".to_string(),
             _ => format!("Commit: upload the {to_commit} staged change(s) to the server"),
         };
-        let main_button = ui::button("sc-main", "Commit", ui::ButtonKind::Primary, env.is_some() && !busy && to_commit > 0, cx)
-            .w_full()
-            .tip(tip)
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.commit(cx)));
+        let main_button =
+            ui::button("sc-main", "Commit", ui::ButtonKind::Primary, env.is_some() && !busy && to_commit > 0, cx)
+                .w_full()
+                .tip(tip)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.commit(cx)));
 
         // ─── The list ─────────────────────────────────────────────────────────
         let rows = Rc::new(self.rows());
-        let sections: Rc<Vec<usize>> =
-            Rc::new(rows.iter().enumerate().filter(|(_, r)| matches!(r, Row::Section { .. })).map(|(i, _)| i).collect());
+        let sections: Rc<Vec<usize>> = Rc::new(
+            rows.iter().enumerate().filter(|(_, r)| matches!(r, Row::Section { .. })).map(|(i, _)| i).collect(),
+        );
         let list = uniform_list(
             "sc-files",
             rows.len(),
@@ -1306,10 +1360,16 @@ impl SourceControlPage {
         .track_scroll(self.list_scroll.clone())
         .size_full();
         let empty_text = match (&env, &self.status) {
-            (None, _) => Some("No server yet. Add one with … → Add server…: its address, how to sign in, and its remote directory."),
+            (None, _) => Some(
+                "No server yet. Add one with … → Add server…: its address, how to sign in, and its remote directory.",
+            ),
             (Some(_), Status::NotCompared) => Some("Refresh to compare the project with the server."),
-            (Some(_), Status::Failed(_)) if self.entries.is_empty() => Some("The comparison failed - Output has why. Refresh to try again."),
-            (Some(_), Status::Compared { .. }) if self.rows().is_empty() => Some("Nothing differs - or nothing matches the filter."),
+            (Some(_), Status::Failed(_)) if self.entries.is_empty() => {
+                Some("The comparison failed - Output has why. Refresh to try again.")
+            }
+            (Some(_), Status::Compared { .. }) if self.rows().is_empty() => {
+                Some("Nothing differs - or nothing matches the filter.")
+            }
             _ => None,
         };
         let list_panel = div()
@@ -1417,7 +1477,12 @@ impl SourceControlPage {
                 cx.listener(move |this, e: &MouseDownEvent, _, cx| this.open_menu(i, e.position, cx)),
             );
         let chevron = |collapsed: bool| {
-            ui::icon_sized(if collapsed { Icon::ChevronRight } else { Icon::ChevronDown }, ui::IconSize::Small, c.text_muted, cx)
+            ui::icon_sized(
+                if collapsed { Icon::ChevronRight } else { Icon::ChevronDown },
+                ui::IconSize::Small,
+                c.text_muted,
+                cx,
+            )
         };
         let actions = || div().flex().flex_none().items_center();
         let action = |id: String, glyph: Icon, tip: String| {
@@ -1427,47 +1492,54 @@ impl SourceControlPage {
             Row::Section { section, count, collapsed } => {
                 let section_actions = show_actions.then(|| {
                     let files = list::files_in(row, &self.entries, &self.filter);
-                    let ups: Vec<Entry> = files.iter().map(|&f| &self.entries[f]).filter(|e| e.change.uploads()).cloned().collect();
+                    let ups: Vec<Entry> =
+                        files.iter().map(|&f| &self.entries[f]).filter(|e| e.change.uploads()).cloned().collect();
                     let downs: Vec<Entry> =
                         files.iter().map(|&f| &self.entries[f]).filter(|e| e.change.downloads()).cloned().collect();
                     let (n_up, n_down) = (ups.len(), downs.len());
                     let all: Vec<Entry> = files.iter().map(|&f| self.entries[f].clone()).collect();
                     actions()
                         .when(*section == list::Section::Changes, |d| {
-                            d.child(action(format!("sc-stage-all-{i}"), Icon::Add, "Stage All Changes".into()).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    cx.stop_propagation();
-                                    this.stage(all.clone(), true, cx);
-                                }),
-                            ))
+                            d.child(
+                                action(format!("sc-stage-all-{i}"), Icon::Add, "Stage All Changes".into()).on_click(
+                                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        this.stage(all.clone(), true, cx);
+                                    }),
+                                ),
+                            )
                         })
                         .when(*section == list::Section::Staged, |d| {
                             let all = files.iter().map(|&f| self.entries[f].clone()).collect::<Vec<_>>();
-                            d.child(action(format!("sc-unstage-all-{i}"), Icon::Dash, "Unstage All Changes".into()).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    cx.stop_propagation();
-                                    this.stage(all.clone(), false, cx);
-                                }),
-                            ))
+                            d.child(
+                                action(format!("sc-unstage-all-{i}"), Icon::Dash, "Unstage All Changes".into())
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        this.stage(all.clone(), false, cx);
+                                    })),
+                            )
                         })
                         // The staged ones go up with Commit; a conflict's are kept one by one.
                         .when(n_up > 0 && !matches!(section, list::Section::Changes | list::Section::Staged), |d| {
-                            d.child(action(format!("sc-up-all-{i}"), Icon::Upload, format!("Upload all {n_up}")).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    cx.stop_propagation();
-                                    let title = format!("Upload {} file(s)", ups.len());
-                                    this.send(ups.clone(), Action::Upload, false, title, cx);
-                                }),
-                            ))
+                            d.child(
+                                action(format!("sc-up-all-{i}"), Icon::Upload, format!("Upload all {n_up}")).on_click(
+                                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        let title = format!("Upload {} file(s)", ups.len());
+                                        this.send(ups.clone(), Action::Upload, false, title, cx);
+                                    }),
+                                ),
+                            )
                         })
                         .when(n_down > 0, |d| {
-                            d.child(action(format!("sc-down-all-{i}"), Icon::Download, format!("Download all {n_down}")).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    cx.stop_propagation();
-                                    let title = format!("Download {} file(s)", downs.len());
-                                    this.send(downs.clone(), Action::Download, false, title, cx);
-                                }),
-                            ))
+                            d.child(
+                                action(format!("sc-down-all-{i}"), Icon::Download, format!("Download all {n_down}"))
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        let title = format!("Download {} file(s)", downs.len());
+                                        this.send(downs.clone(), Action::Download, false, title, cx);
+                                    })),
+                            )
                         })
                 });
                 base.tip(section.tip())
@@ -1523,31 +1595,40 @@ impl SourceControlPage {
                 let color = change_color(e.change, cx);
                 let gone = matches!(e.change, Change::Deleted | Change::DeletedOnServer);
                 let file_actions = show_actions.then(|| {
-                    let revertible = e.remote.is_some() && matches!(e.change, Change::Modified | Change::Conflict | Change::Deleted);
+                    let revertible =
+                        e.remote.is_some() && matches!(e.change, Change::Modified | Change::Conflict | Change::Deleted);
                     actions()
                         .when(revertible, |d| {
                             let e = e.clone();
-                            d.child(action(format!("sc-revert-{i}"), Icon::Reset, "Revert to the server's copy".into()).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    cx.stop_propagation();
-                                    this.revert_local(vec![e.clone()], cx);
-                                }),
-                            ))
+                            d.child(
+                                action(format!("sc-revert-{i}"), Icon::Reset, "Revert to the server's copy".into())
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        this.revert_local(vec![e.clone()], cx);
+                                    })),
+                            )
                         })
                         .when(e.change == Change::Conflict, |d| {
                             let (mine, theirs) = (e.clone(), e.clone());
-                            d.child(action(format!("sc-keep-mine-{i}"), Icon::Upload, "Keep mine - upload".into()).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    cx.stop_propagation();
-                                    this.keep_local(vec![mine.clone()], cx);
-                                }),
-                            ))
-                            .child(
-                                action(format!("sc-keep-theirs-{i}"), Icon::Download, "Keep the server's - download".into())
+                            d.child(
+                                action(format!("sc-keep-mine-{i}"), Icon::Upload, "Keep mine - upload".into())
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         cx.stop_propagation();
-                                        this.keep_server(vec![theirs.clone()], cx);
+                                        this.keep_local(vec![mine.clone()], cx);
                                     })),
+                            )
+                            .child(
+                                action(
+                                    format!("sc-keep-theirs-{i}"),
+                                    Icon::Download,
+                                    "Keep the server's - download".into(),
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        this.keep_server(vec![theirs.clone()], cx);
+                                    },
+                                )),
                             )
                         })
                         // VS Code's Stage Changes (+) and Unstage Changes (-): Commit sends what is staged.
@@ -1558,20 +1639,23 @@ impl SourceControlPage {
                             } else {
                                 (format!("sc-stage-{i}"), Icon::Add, "Stage Changes")
                             };
-                            d.child(action(id, glyph, tip.into()).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                this.stage(vec![one.clone()], !staged, cx);
-                            })))
+                            d.child(action(id, glyph, tip.into()).on_click(cx.listener(
+                                move |this, _: &ClickEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    this.stage(vec![one.clone()], !staged, cx);
+                                },
+                            )))
                         })
                         .when(e.change.downloads(), |d| {
                             let e = e.clone();
-                            d.child(action(format!("sc-down-{i}"), Icon::Download, "Download from the server".into()).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    cx.stop_propagation();
-                                    let title = format!("Download {}", e.path);
-                                    this.send(vec![e.clone()], Action::Download, false, title, cx);
-                                }),
-                            ))
+                            d.child(
+                                action(format!("sc-down-{i}"), Icon::Download, "Download from the server".into())
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        let title = format!("Download {}", e.path);
+                                        this.send(vec![e.clone()], Action::Download, false, title, cx);
+                                    })),
+                            )
                         })
                 });
                 // In the list view a file starts at the row's edge, as its section's chevron; in the tree, under its
@@ -1594,7 +1678,13 @@ impl SourceControlPage {
                         .items_baseline()
                         .gap(px(6.0))
                         .overflow_hidden()
-                        .child(div().min_w_0().text_color(color).when(gone, |d| d.line_through()).child(ui::one_line(name.clone())))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .text_color(color)
+                                .when(gone, |d| d.line_through())
+                                .child(ui::one_line(name.clone())),
+                        )
                         .child(
                             div()
                                 .flex_1()
@@ -1670,9 +1760,9 @@ impl SourceControlPage {
             }
             Change::Deleted => {
                 let a = e.clone();
-                row = row.child(action("sc-diff-delete", "Delete on server…", true).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| this.delete_on_server(vec![a.clone()], cx),
-                )));
+                row = row.child(action("sc-diff-delete", "Delete on server…", true).on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.delete_on_server(vec![a.clone()], cx)),
+                ));
             }
             _ => {}
         }
@@ -1715,7 +1805,10 @@ impl SourceControlPage {
                         cx.notify();
                     }
                 }))
-                .on_mouse_down(MouseButton::Middle, cx.listener(move |this, _: &MouseDownEvent, _, cx| this.close_tab(i, cx)))
+                .on_mouse_down(
+                    MouseButton::Middle,
+                    cx.listener(move |this, _: &MouseDownEvent, _, cx| this.close_tab(i, cx)),
+                )
                 .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                     this.history = None;
                     this.active = i;
@@ -1727,30 +1820,37 @@ impl SourceControlPage {
                 .child(ui::file_icons::file_icon(&name, cx))
                 .child(
                     div()
-                        .text_color(if shown { change_color(tab.entry.change, cx) } else { change_color(tab.entry.change, cx).opacity(0.8) })
+                        .text_color(if shown {
+                            change_color(tab.entry.change, cx)
+                        } else {
+                            change_color(tab.entry.change, cx).opacity(0.8)
+                        })
                         .when(tab.preview, |d| d.italic())
                         .child(name),
                 )
-                .child(
-                    div()
-                        .text_size(theme.text.caption)
-                        .text_color(c.text_muted)
-                        .child(match (&tab.entry.remote, &tab.entry.local) {
-                            (Some(_), Some(_)) => "Server ↔ Project",
-                            (Some(_), None) => "Server",
-                            _ => "Project",
-                        }),
-                )
+                .child(div().text_size(theme.text.caption).text_color(c.text_muted).child(
+                    match (&tab.entry.remote, &tab.entry.local) {
+                        (Some(_), Some(_)) => "Server ↔ Project",
+                        (Some(_), None) => "Server",
+                        _ => "Project",
+                    },
+                ))
                 // Its place kept while hidden, so the tabs don't move under the mouse.
                 .child(div().size(px(20.0)).flex_none().when(close_shown, |d| {
                     d.child(
-                        ui::icon_button(SharedString::from(format!("sc-tab-close-{i}")), Icon::Close, c.text_primary, true, cx)
-                            .size(px(20.0))
-                            .tip("Close (middle click)")
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                this.close_tab(i, cx);
-                            })),
+                        ui::icon_button(
+                            SharedString::from(format!("sc-tab-close-{i}")),
+                            Icon::Close,
+                            c.text_primary,
+                            true,
+                            cx,
+                        )
+                        .size(px(20.0))
+                        .tip("Close (middle click)")
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.close_tab(i, cx);
+                        })),
                     )
                 }))
         });
@@ -1767,12 +1867,19 @@ impl SourceControlPage {
             .into_any_element()
     }
 
-    fn render_right(&mut self, env: Option<&Environment>, busy: bool, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn render_right(
+        &mut self,
+        env: Option<&Environment>,
+        busy: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let theme = Theme::get(cx).clone();
         // The diff's font is monospaced: one character's width gives how wide its widest line is.
         let text_system = window.text_system();
         let font_id = text_system.resolve_font(&gpui::font(theme.mono_font.clone()));
-        self.char_width = text_system.advance(font_id, theme.text.caption, 'm').map_or(theme.text.caption * 0.6, |s| s.width);
+        self.char_width =
+            text_system.advance(font_id, theme.text.caption, 'm').map_or(theme.text.caption * 0.6, |s| s.width);
         let c = theme.colors;
         let actions = if self.history.is_none() { self.diff_actions(busy, cx) } else { None };
         let mut tab_bar = (!self.tabs.is_empty()).then(|| self.render_tabs(actions, cx));
@@ -1837,7 +1944,11 @@ impl SourceControlPage {
                         ),
                 )
                 .child(div().flex_1().min_h_0().text_size(theme.text.caption).child(rows))
-                .when(empty, |d| d.child(div().p(px(20.0)).text_color(c.text_muted).child("Nothing sent to or from this server yet.")))
+                .when(empty, |d| {
+                    d.child(
+                        div().p(px(20.0)).text_color(c.text_muted).child("Nothing sent to or from this server yet."),
+                    )
+                })
                 .into_any_element();
         }
         let Some(diff) = self.tab() else {
@@ -1867,14 +1978,8 @@ impl SourceControlPage {
         // VS Code's breadcrumbs: the folders, then the file with its icon.
         let parts: Vec<String> = entry.path.split('/').map(str::to_string).collect();
         let last = parts.len().saturating_sub(1);
-        let crumbs = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap(px(2.0))
-            .overflow_hidden()
-            .children(parts.into_iter().enumerate().map(|(k, part)| {
+        let crumbs = div().flex_1().min_w_0().flex().items_center().gap(px(2.0)).overflow_hidden().children(
+            parts.into_iter().enumerate().map(|(k, part)| {
                 if k == last {
                     div()
                         .flex()
@@ -1895,7 +2000,8 @@ impl SourceControlPage {
                         .child(ui::icon_sized(Icon::ChevronRight, ui::IconSize::Small, c.text_muted, cx))
                         .into_any_element()
                 }
-            }));
+            }),
+        );
         let header = div()
             .flex()
             .items_center()
@@ -1908,7 +2014,9 @@ impl SourceControlPage {
         // The labels over the halves; the area, with the sideways wheel and the drags of the line between the halves
         // and of the sideways scroll bars.
         let labels = match &diff.state {
-            DiffState::File(file) if file.server => (format!("Server - {}", meta_text(entry.remote.as_ref())), String::new()),
+            DiffState::File(file) if file.server => {
+                (format!("Server - {}", meta_text(entry.remote.as_ref())), String::new())
+            }
             DiffState::File(_) => (format!("Project - {}", meta_text(entry.local.as_ref())), String::new()),
             _ => (
                 format!("Server - {}", meta_text(entry.remote.as_ref())),

@@ -2,7 +2,7 @@
 //! panel, the page, and the Projects table's search, filter, sort, expanded rows and selection - rows of the
 //! `state` table in areas `window` and `workspace`, the same keys the WPF app writes, so both remember alike.
 
-use dnnm_infrastructure::app_db::AppDatabase;
+use dnnm_application::state::StateStore;
 
 /// The `window` area (`WindowState`). Sizes and positions in device-independent pixels.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -53,29 +53,29 @@ pub struct WorkspaceState {
 const WINDOW: &str = "window";
 const WORKSPACE: &str = "workspace";
 
-fn get(db: &AppDatabase, area: &str, key: &str) -> Option<String> {
+fn get(db: &dyn StateStore, area: &str, key: &str) -> Option<String> {
     db.state(area, key).ok().flatten()
 }
 
-fn number(db: &AppDatabase, area: &str, key: &str) -> Option<f32> {
+fn number(db: &dyn StateStore, area: &str, key: &str) -> Option<f32> {
     // .NET writes doubles in the invariant culture: "1069" or "758.5".
     get(db, area, key).and_then(|v| v.parse().ok()).filter(|v: &f32| v.is_finite())
 }
 
-fn flag(db: &AppDatabase, area: &str, key: &str) -> bool {
+fn flag(db: &dyn StateStore, area: &str, key: &str) -> bool {
     get(db, area, key).is_some_and(|v| v.eq_ignore_ascii_case("true"))
 }
 
-fn text(db: &AppDatabase, area: &str, key: &str) -> Option<String> {
+fn text(db: &dyn StateStore, area: &str, key: &str) -> Option<String> {
     get(db, area, key).filter(|v| !v.is_empty())
 }
 
-fn list(db: &AppDatabase, area: &str, key: &str) -> Vec<String> {
+fn list(db: &dyn StateStore, area: &str, key: &str) -> Vec<String> {
     let count: usize = get(db, area, key).and_then(|c| c.parse().ok()).unwrap_or(0);
     (0..count).filter_map(|i| get(db, area, &format!("{key}[{i}]"))).collect()
 }
 
-fn put(db: &AppDatabase, area: &str, key: &str, value: Option<String>) {
+fn put(db: &dyn StateStore, area: &str, key: &str, value: Option<String>) {
     // A value that is null in .NET has no row: the WPF app would read an empty one as a broken number.
     let _ = match value {
         Some(value) => db.set_state(area, key, &value),
@@ -83,15 +83,15 @@ fn put(db: &AppDatabase, area: &str, key: &str, value: Option<String>) {
     };
 }
 
-fn put_number(db: &AppDatabase, area: &str, key: &str, value: Option<f32>) {
+fn put_number(db: &dyn StateStore, area: &str, key: &str, value: Option<f32>) {
     put(db, area, key, value.map(|v| format!("{}", v.round())));
 }
 
-fn put_flag(db: &AppDatabase, area: &str, key: &str, value: bool) {
+fn put_flag(db: &dyn StateStore, area: &str, key: &str, value: bool) {
     put(db, area, key, Some(if value { "true" } else { "false" }.into()));
 }
 
-fn put_list(db: &AppDatabase, area: &str, key: &str, items: &[String]) {
+fn put_list(db: &dyn StateStore, area: &str, key: &str, items: &[String]) {
     // The rows of a longer list from before go, so nothing stale is left behind.
     for i in items.len()..list(db, area, key).len() {
         put(db, area, &format!("{key}[{i}]"), None);
@@ -103,7 +103,7 @@ fn put_list(db: &AppDatabase, area: &str, key: &str, items: &[String]) {
 }
 
 impl WindowState {
-    pub fn load(db: &AppDatabase) -> Self {
+    pub fn load(db: &dyn StateStore) -> Self {
         Self {
             left: number(db, WINDOW, "left"),
             top: number(db, WINDOW, "top"),
@@ -122,7 +122,7 @@ impl WindowState {
         }
     }
 
-    pub fn save(&self, db: &AppDatabase) {
+    pub fn save(&self, db: &dyn StateStore) {
         put_number(db, WINDOW, "left", self.left);
         put_number(db, WINDOW, "top", self.top);
         put_number(db, WINDOW, "width", self.width);
@@ -141,7 +141,7 @@ impl WindowState {
 }
 
 impl WorkspaceState {
-    pub fn load(db: &AppDatabase) -> Self {
+    pub fn load(db: &dyn StateStore) -> Self {
         Self {
             page: text(db, WORKSPACE, "page"),
             settings_category: text(db, WORKSPACE, "settingsCategory"),
@@ -158,7 +158,7 @@ impl WorkspaceState {
         }
     }
 
-    pub fn save(&self, db: &AppDatabase) {
+    pub fn save(&self, db: &dyn StateStore) {
         put(db, WORKSPACE, "page", self.page.clone());
         put(db, WORKSPACE, "settingsCategory", self.settings_category.clone());
         put(db, WORKSPACE, "project", self.project.clone());
@@ -176,6 +176,7 @@ impl WorkspaceState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dnnm_wiring::AppDatabase;
 
     #[test]
     fn round_trips_and_reads_the_wpf_rows() {

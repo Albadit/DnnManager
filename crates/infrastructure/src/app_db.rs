@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use dnnm_application::records::{InstallMode, ProjectRecord, ProjectRecords};
-use dnnm_application::settings::{Settings, SettingsStore};
-use rusqlite::{Connection, OpenFlags, params};
+use dnnm_application::settings::{CURRENT_VERSION, Settings, SettingsStore};
+use dnnm_application::state::StateStore;
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 
 /// The schema steps the WPF app had run when this port was made (`AppDatabase.Steps`).
 pub const SCHEMA_VERSION: i64 = 5;
@@ -96,8 +97,76 @@ impl AppDatabase {
         connection.execute(sql, params![site]).map(|_| ()).map_err(|e| e.to_string())
     }
 
+    /// How many bytes the values of `table` take.
+    pub fn table_bytes(&self, table: OwnTable) -> Result<u64, String> {
+        table.bytes(&self.open()?).map_err(|e| e.to_string())
+    }
+
+    /// Empties `table`; how many bytes its values took.
+    pub fn clear_table(&self, table: OwnTable) -> Result<u64, String> {
+        let connection = self.open()?;
+        let bytes = table.bytes(&connection).map_err(|e| e.to_string())?;
+        connection.execute(&format!("DELETE FROM {}", table.name()), []).map_err(|e| e.to_string())?;
+        Ok(bytes)
+    }
+
+    /// Every value of the workspace goes: the next start is as a first one.
+    pub fn clear_state(&self) -> Result<(), String> {
+        self.open()?.execute("DELETE FROM state", []).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    /// Replaces the settings with the defaults (`SettingsStore.ResetToDefaults`): every row goes, but the version and
+    /// `kept_key`, whose value `keep` says from the one it has.
+    pub fn reset_settings(
+        &self,
+        kept_key: &str,
+        keep: impl FnOnce(Option<String>) -> Option<String>,
+    ) -> Result<(), String> {
+        let mut connection = self.open()?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+        let had = tx
+            .query_row("SELECT value FROM settings WHERE key = ?1", [kept_key], |r| r.get(0))
+            .optional()
+            .map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM settings", []).map_err(|e| e.to_string())?;
+        let insert = "INSERT INTO settings (key, value) VALUES (?1, ?2)";
+        tx.execute(insert, params!["version", CURRENT_VERSION.to_string()]).map_err(|e| e.to_string())?;
+        if let Some(value) = keep(had) {
+            tx.execute(insert, params![kept_key, value]).map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+}
+
+/// A table Clean up data can empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnTable {
+    KeepWarm,
+    DnnReleases,
+}
+
+impl OwnTable {
+    fn name(self) -> &'static str {
+        match self {
+            OwnTable::KeepWarm => "keep_warm",
+            OwnTable::DnnReleases => "dnn_releases",
+        }
+    }
+
+    fn bytes(self, connection: &Connection) -> rusqlite::Result<u64> {
+        let row = match self {
+            OwnTable::KeepWarm => "length(site)",
+            OwnTable::DnnReleases => "length(api) + length(version) + length(tag) + length(url)",
+        };
+        let sum: Option<i64> =
+            connection.query_row(&format!("SELECT SUM({row}) FROM {}", self.name()), [], |r| r.get(0))?;
+        Ok(sum.unwrap_or(0).max(0) as u64)
+    }
+}
+
+impl StateStore for AppDatabase {
     /// One value of the workspace (`state` area and key).
-    pub fn state(&self, area: &str, key: &str) -> Result<Option<String>, String> {
+    fn state(&self, area: &str, key: &str) -> Result<Option<String>, String> {
         let connection = self.open()?;
         let mut statement =
             connection.prepare("SELECT value FROM state WHERE area = ?1 AND key = ?2").map_err(|e| e.to_string())?;
@@ -109,7 +178,7 @@ impl AppDatabase {
     }
 
     /// Removes one value of the workspace - a value that is null in the WPF app has no row.
-    pub fn delete_state(&self, area: &str, key: &str) -> Result<(), String> {
+    fn delete_state(&self, area: &str, key: &str) -> Result<(), String> {
         let connection = self.open()?;
         connection
             .execute("DELETE FROM state WHERE area = ?1 AND key = ?2", params![area, key])
@@ -117,7 +186,7 @@ impl AppDatabase {
             .map_err(|e| e.to_string())
     }
 
-    pub fn set_state(&self, area: &str, key: &str, value: &str) -> Result<(), String> {
+    fn set_state(&self, area: &str, key: &str, value: &str) -> Result<(), String> {
         let connection = self.open()?;
         connection
             .execute(
@@ -139,7 +208,9 @@ impl ProjectRecords for ProjectTable {
         let read = || -> Result<Option<ProjectRecord>, String> {
             let connection = self.0.open()?;
             let mut statement = connection
-                .prepare("SELECT site, install_mode, created_utc, dnn_version, host_user_name FROM projects WHERE site = ?1")
+                .prepare(
+                    "SELECT site, install_mode, created_utc, dnn_version, host_user_name FROM projects WHERE site = ?1",
+                )
                 .map_err(|e| e.to_string())?;
             let mut rows = statement.query(params![site]).map_err(|e| e.to_string())?;
             let Some(row) = rows.next().map_err(|e| e.to_string())? else { return Ok(None) };
@@ -181,7 +252,8 @@ impl ProjectRecords for ProjectTable {
 
     fn remove(&self, site: &str) {
         let delete = || -> Result<(), String> {
-            self.0.open()?
+            self.0
+                .open()?
                 .execute("DELETE FROM projects WHERE site = ?1", params![site])
                 .map(|_| ())
                 .map_err(|e| e.to_string())
@@ -292,5 +364,37 @@ mod tests {
         assert!(db.keep_warm_sites().unwrap().is_empty());
         db.set_state("layout", "sidebarWidth", "230").unwrap();
         assert_eq!(db.state("Layout", "sidebarWidth").unwrap().as_deref(), Some("230"));
+    }
+
+    #[test]
+    fn a_settings_reset_keeps_only_the_version_and_the_value_it_is_told_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = AppDatabase::new(dir.path().join("dnnmanager.db"));
+        let mut settings = Settings::default();
+        settings.set("projects.sitePort", "8080");
+        settings.set("sqlServer.saPassword", "enc:old");
+        db.save(&Settings::default(), &settings).unwrap();
+
+        db.reset_settings("sqlServer.saPassword", |had| had).unwrap();
+        let rows = db.load().unwrap();
+        assert_eq!(rows.rows().len(), 2);
+        assert_eq!(rows.rows()["version"], CURRENT_VERSION.to_string());
+        assert_eq!(rows.rows()["sqlServer.saPassword"], "enc:old", "the one the container was made with");
+
+        db.reset_settings("sqlServer.saPassword", |_| Some("enc:new".into())).unwrap();
+        assert_eq!(db.load().unwrap().rows()["sqlServer.saPassword"], "enc:new");
+        db.reset_settings("sqlServer.saPassword", |_| None).unwrap();
+        assert_eq!(db.load().unwrap().rows().keys().collect::<Vec<_>>(), ["version"]);
+    }
+
+    #[test]
+    fn clears_a_table_and_says_what_it_took() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = AppDatabase::new(dir.path().join("dnnmanager.db"));
+        db.set_keep_warm("abcd", true).unwrap();
+        assert_eq!(db.table_bytes(OwnTable::KeepWarm).unwrap(), 4);
+        assert_eq!(db.clear_table(OwnTable::KeepWarm).unwrap(), 4);
+        assert_eq!(db.table_bytes(OwnTable::KeepWarm).unwrap(), 0);
+        assert_eq!(db.clear_table(OwnTable::DnnReleases).unwrap(), 0);
     }
 }

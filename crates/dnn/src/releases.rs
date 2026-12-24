@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use dnnm_application::operation::{CANCELLED, CancelToken};
+use dnnm_application::state::StateStore;
 use dnnm_domain::{DnnRelease, DnnReleaseList};
 use regex::Regex;
 use rusqlite::{Connection, OpenFlags, params};

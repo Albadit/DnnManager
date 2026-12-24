@@ -1,7 +1,7 @@
 # CI: every push and pull request is built and tested on Windows, Linux and macOS. It is the release's test: the
 # release workflow (release.yml) waits for this run on the tagged commit and makes nothing unless it passed.
 #
-#   windows  build, the tests, clippy - DNN Manager's real platform (IIS)
+#   windows  formatting, build, the tests, clippy - DNN Manager's real platform (IIS)
 #   linux    build, the tests, clippy - the app opens there, without IIS
 #   macos    build, the tests, clippy - the app opens there, without IIS
 #
@@ -36,6 +36,8 @@ jobs:
           persist-credentials: false
       - name: Rust (rust-toolchain.toml)
         run: rustup toolchain install
+      - name: Formatting
+        run: cargo fmt --all -- --check
       - name: Build
         run: cargo build --workspace --all-targets --locked
       - name: Tests

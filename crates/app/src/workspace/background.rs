@@ -21,11 +21,11 @@ fn hwnd(window: &Window) -> Option<isize> {
     }
 }
 
-/// Windows' Move pointer for the sash corner (`dnnm_system::move_pointer`): its subclass on this window, at the start.
+/// Windows' Move pointer for the sash corner (`dnnm_wiring::desktop::move_pointer`): its subclass on this window, at the start.
 pub(super) fn install_move_pointer(window: &Window) {
     #[cfg(windows)]
     if let Some(hwnd) = hwnd(window) {
-        dnnm_system::move_pointer::install(hwnd);
+        dnnm_wiring::desktop::move_pointer::install(hwnd);
     }
     #[cfg(not(windows))]
     let _ = window;
@@ -34,7 +34,7 @@ pub(super) fn install_move_pointer(window: &Window) {
 /// The Move pointer on (over the sash corner, or while it is dragged) or off.
 pub(super) fn move_pointer(on: bool) {
     #[cfg(windows)]
-    dnnm_system::move_pointer::set(on);
+    dnnm_wiring::desktop::move_pointer::set(on);
     #[cfg(not(windows))]
     let _ = on;
 }
@@ -42,7 +42,12 @@ pub(super) fn move_pointer(on: bool) {
 impl Workspace {
     /// The icon there while the setting is on - from the start, and as soon as it is saved.
     pub(crate) fn follow_keep_running(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let wanted = self.store.read(cx).settings.get("window.keepRunningWhenClosed").is_none_or(|v| v.eq_ignore_ascii_case("true"));
+        let wanted = self
+            .store
+            .read(cx)
+            .settings
+            .get("window.keepRunningWhenClosed")
+            .is_none_or(|v| v.eq_ignore_ascii_case("true"));
         if wanted == self.tray.is_some() {
             return;
         }

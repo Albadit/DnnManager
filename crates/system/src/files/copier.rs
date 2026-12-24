@@ -257,7 +257,8 @@ pub fn extract_zip(
     let mut entries = Vec::new();
     for i in 0..zip.len() {
         let entry = zip.by_index_raw(i).map_err(|e| failed(format!("A file in the zip is damaged: {e}")))?;
-        let raw = entry.name().map_err(|e| failed(format!("A file in the zip has an unreadable name: {e}")))?.to_string();
+        let raw =
+            entry.name().map_err(|e| failed(format!("A file in the zip has an unreadable name: {e}")))?.to_string();
         if !safe_zip::is_folder(&raw) {
             entries.push((i, safe_zip::name(&raw), entry.size()));
         }

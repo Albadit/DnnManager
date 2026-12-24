@@ -40,9 +40,10 @@ Prerequisites, running against a stand-in IIS and the project's layout: [.docs/d
 |---|---|
 | [User guide](.docs/user-guide.md) | Installing, the pages, settings, troubleshooting |
 | [Development](.docs/development.md) | Setting up, building, running, debugging, where code goes |
-| [Architecture](.docs/architecture.md) | Crates, data flow, IIS, shared data, decisions |
+| [Architecture](.docs/architecture.md) | The five layers, crates, data flow, IIS, shared data, decisions |
 | [Design system](.docs/design-system.md) | Colours, sizes and controls |
-| [Testing](.docs/testing.md) | The tests, the stand-in IIS, what was checked by hand |
+| [Testing](.docs/testing.md) | The tests, the stand-in IIS |
+| [Test matrix](.docs/test-matrix.md) | What was tried in the running app, and what wasn't |
 | [Releasing](.docs/releasing.md) | Versions, release notes, the release workflow and its packages |
 
 ## License

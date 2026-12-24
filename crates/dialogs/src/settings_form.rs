@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use dnnm_application::settings::Settings;
-use dnnm_sql::{DatabaseConnection, DatabaseKind, DockerOptions, SqlAuthentication};
+use dnnm_wiring::prerequisites::{DatabaseConnection, DatabaseKind, DockerOptions, SqlAuthentication};
 
 use crate::setting_rules::{
     self as rules, Category, flag, normalize_path, password_problem, release_sources, set_flag, value,
@@ -450,7 +450,7 @@ impl Form {
         if self.sql_auth {
             format!(
                 "The login must be able to create a database, or own it when it exists. Its password is kept in {} of your account, not with the other settings.",
-                dnnm_system::secrets::store_name()
+                dnnm_wiring::prerequisites::store_name()
             )
         } else {
             r"Each site signs in as its app pool's identity (IIS APPPOOL\<project>) - DNN Manager creates that login with your Windows account and makes it the database's owner.".into()

@@ -146,3 +146,22 @@ Re-check when GPUI is upgraded; add new findings here with how they were verifie
   (div.rs:289-301) - so a split kept as a share of the width needs no stored start point. The cursor during the drag
   is the dragged element's own (`drag_cursor_style`, div.rs:2082). The diff's line between its halves; from the
   source, not yet tried in the window.
+
+## Found while testing the whole window (December 2026, Windows 11)
+
+- **Focus and the frame after**: `on_next_frame` callbacks run before the next draw, so a check queued in one frame can
+  run after a click has moved the focus. `ui::focus` compares with what had the focus when the last frame was painted.
+- **A focused element says where it is**: a div has no way to ask for its own bounds, and `focus_next` returns nothing.
+  A child `canvas` that notes the bounds and an action dispatched along the focused path
+  (`window.dispatch_action`) reach the control and then every scroll area around it (`focus::RevealFocused`).
+- **`ListState::splice(0..0, n)` on an empty list moves the scroll to the end**: the place is item 0, and items put in
+  at or before it push it down. Start an empty list with `reset(n)`.
+- **Children cost per frame, seen or not**: 300 table rows in an `overflow_y_scroll` div took about 0.4 s a frame in a
+  release build; as a `gpui::list` only the rows in sight are laid out.
+- **A flex column holding text needs `min_w_0()`** as much as a row's child: without it, a long line made the column's
+  other boxes shrink. The text's own box needs `flex_1()` with it: with `min_w_0()` alone it was measured at width 0 in
+  nested columns and wrapped a letter a line.
+- **Text typed in the first frame after a focus change is dropped**: the input handler is set as the field is painted.
+- **`Alt` is read from the left and right keys** (`VK_LMENU`, `VK_RMENU`), not `VK_MENU`: a test driver has to set those.
+- **GPUI tests on Windows**: `gpui` with `test-support` as a dev-dependency works; `use gpui::*` hides `#[test]`; the
+  test window has no frames, so what `on_next_frame` would do is called by the test.

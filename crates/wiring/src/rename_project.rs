@@ -10,8 +10,7 @@ use std::sync::Arc;
 
 use dnnm_application::iis::IisBinding;
 use dnnm_application::operation::{CancelToken, Operation};
-use dnnm_application::settings::Settings;
-use dnnm_application::use_cases::database_connection::DatabaseConnection;
+use dnnm_application::use_cases::database_connection::{DatabaseConnection, DatabaseKind};
 use dnnm_application::use_cases::rename_project::{
     self as use_case, KeepWarmTable, ProjectFolders, RenameDeps, RenameDialogFacts, RenameProjectRequest, SiteDatabases,
 };
@@ -19,11 +18,11 @@ use dnnm_infrastructure::app_db::ProjectTable;
 use dnnm_keepwarm::KeepWarmRecords;
 use dnnm_sql::SqlServerAddress;
 use dnnm_sql::connection_strings;
-use dnnm_sql::model::DatabaseServerOptions;
 use dnnm_sql::provisioner::DatabaseProvisioner;
 
 use crate::Services;
-use crate::change_database_connection::{database_of, to_sql, write_site_sql_server};
+use crate::backups::SqlSettings;
+use crate::change_database_connection::{to_sql, write_site_sql_server};
 
 /// The command palette's entry (`MainWindow.Commands.cs`).
 pub const COMMAND_ID: &str = "project.rename";
@@ -119,31 +118,39 @@ impl KeepWarmTable for KeepWarm {
 }
 
 /// A site's database through `dnnm-sql`, and web.config written as the site reads it.
-pub(crate) struct SqlSiteDatabases {
-    /// For which server is the local container.
-    settings: Settings,
-    /// Settings → Database server: whether signing in to a server as the user needs asking.
-    chosen: DatabaseServerOptions,
-}
+pub(crate) struct SqlSiteDatabases(SqlSettings);
 
 impl SqlSiteDatabases {
     pub(crate) fn new(services: &Services) -> Self {
-        // As the Projects table's database check reads them (`DatabaseServerOptions`).
-        let chosen = DatabaseServerOptions {
-            kind: services.settings.get("sqlServer.type").unwrap_or("container").to_string(),
-            server: services.settings.get("sqlServer.server").unwrap_or_default().to_string(),
-        };
-        Self { settings: services.settings.clone(), chosen }
+        Self(SqlSettings::new(services))
+    }
+
+    /// `database` as who may rename it: in the container its user - the site's own login only owns the database, and
+    /// SQL Server lets no such login rename one. Without the sa password the site's login is tried.
+    fn as_admin(&self, database: &DatabaseConnection) -> dnnm_sql::DatabaseConnection {
+        let mut connection = to_sql(database);
+        if database.kind == DatabaseKind::Container
+            && let Ok(login) = self.0.container_login(&database.database)
+        {
+            connection.authentication = dnnm_sql::SqlAuthentication::Sql;
+            connection.user = login.user;
+            connection.password = login.password;
+        }
+        connection
     }
 }
 
 impl SiteDatabases for SqlSiteDatabases {
     fn database_of(&self, directory: &Path) -> Option<DatabaseConnection> {
-        database_of(&self.settings, directory)
+        self.0.database_of(directory)
+    }
+
+    fn exists(&self, database: &DatabaseConnection, cancel: &CancelToken) -> Result<bool, String> {
+        DatabaseProvisioner.database_exists(&self.as_admin(database), Some(cancel))
     }
 
     fn rename(&self, database: &DatabaseConnection, new_name: &str, cancel: &CancelToken) -> Result<(), String> {
-        DatabaseProvisioner.rename_database(&to_sql(database), new_name, Some(cancel))
+        DatabaseProvisioner.rename_database(&self.as_admin(database), new_name, Some(cancel))
     }
 
     fn write_connection(&self, web_config: &Path, database: &DatabaseConnection) -> Result<(), String> {
@@ -171,7 +178,7 @@ impl SiteDatabases for SqlSiteDatabases {
     }
 
     fn may_sign_in_as_user(&self, server: &str) -> bool {
-        SqlServerAddress::may_sign_in_as_user(server, &self.chosen)
+        SqlServerAddress::may_sign_in_as_user(server, &self.0.database_server())
     }
 
     fn sign_in_question(&self, server: &str, why: &str) -> String {
@@ -182,6 +189,32 @@ impl SiteDatabases for SqlSiteDatabases {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_containers_database_is_renamed_as_its_user_and_another_servers_as_the_site() {
+        let mut settings = dnnm_application::settings::Settings::default();
+        settings.set("sqlServer.saPassword", "Sa_1");
+        let docker =
+            dnnm_sql::DockerOptions { sql_user: "sa".into(), sa_password: "Sa_1".into(), ..Default::default() };
+        let mut databases = SqlSiteDatabases(SqlSettings { docker: Ok(docker), settings });
+        let of = |kind| {
+            DatabaseConnection::new(
+                kind,
+                "localhost,1433",
+                "shop",
+                dnnm_application::use_cases::database_connection::SqlAuthentication::Sql,
+            )
+            .with_login("dnn_shop", "own")
+        };
+        let who = |d: &SqlSiteDatabases, kind| {
+            let c = d.as_admin(&of(kind));
+            (c.user, c.password)
+        };
+        assert_eq!(who(&databases, DatabaseKind::Container), ("sa".into(), "Sa_1".into()));
+        assert_eq!(who(&databases, DatabaseKind::SqlServer), ("dnn_shop".into(), "own".into()));
+        databases.0.docker = Err("no password".into());
+        assert_eq!(who(&databases, DatabaseKind::Container), ("dnn_shop".into(), "own".into()));
+    }
 
     #[test]
     fn folders_move_but_never_onto_one_that_is_there() {

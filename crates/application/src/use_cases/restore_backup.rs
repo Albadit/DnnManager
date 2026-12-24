@@ -177,9 +177,6 @@ pub fn restore_backup(deps: &RestoreBackupDeps, req: &RestoreBackupRequest, op: 
             }
         }
     }
-    // A cancel can't take a restore back once it changes the site - said, so nobody counts on it.
-    op.undo.cannot_undo(format!("the files of '{}' were put back as the backup has them.", req.site_name));
-
     let site = &req.site_name;
     let was_running =
         deps.iis.site_states().iter().any(|(name, state)| name.eq_ignore_ascii_case(site) && states::is_started(state));
@@ -187,8 +184,19 @@ pub fn restore_backup(deps: &RestoreBackupDeps, req: &RestoreBackupRequest, op: 
     if was_running {
         op.report.info(&format!("Stopping '{site}' while it is put back…"));
     }
-    deps.iis.stop_site_and_wait(site, STOP_WITHIN).map_err(|e| format!("Could not stop the site: {e}"))?;
-    let result = put_back(deps, req, &filtered, swap.as_ref(), op);
+    let result = match deps.iis.stop_site_and_wait(site, STOP_WITHIN) {
+        Ok(()) => {
+            // A cancel can't take a restore back once it changes the site - said, so nobody counts on it.
+            op.undo.cannot_undo(format!("the files of '{site}' were put back as the backup has them."));
+            put_back(deps, req, &filtered, swap.as_ref(), op)
+        }
+        Err(e) => {
+            if let Some((target, incoming)) = &swap {
+                let _ = deps.databases.drop_database(&target.with_database(incoming));
+            }
+            Err(format!("Could not stop the site: {e} Its files and database are left as they were."))
+        }
+    };
     if was_running && let Err(e) = deps.iis.start_site(site) {
         op.report.warn(&format!("Could not start '{site}' again: {e}"));
     }
@@ -588,6 +596,19 @@ mod tests {
         let Outcome::Failed(error) = s.run().0 else { panic!() };
         assert!(error.starts_with("Could not put the site's files back: in use "));
         assert_eq!(s.site.tries.load(Ordering::SeqCst), 10);
+    }
+
+    #[test]
+    fn a_site_that_cannot_be_stopped_is_left_as_it_was() {
+        let mut s = Setup::new();
+        s.iis.failing = vec!["shop"];
+        let (outcome, lines) = s.run();
+        let Outcome::Failed(error) = outcome else { panic!("{outcome:?}") };
+        assert!(error.starts_with("Could not stop the site: access denied"), "{error}");
+        assert_eq!(s.db_calls(), ["drop shop_restore_20260928154210"]);
+        assert_eq!(*s.iis.calls.lock().unwrap(), ["stop shop", "start shop"], "its stop may have come half-way");
+        assert_eq!(s.site.tries.load(Ordering::SeqCst), 0);
+        assert!(!lines.iter().any(|l| l.contains("Can't be put back")), "{lines:#?}");
     }
 
     #[test]

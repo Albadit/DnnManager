@@ -21,13 +21,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 
 pub use store::CredentialStore;
 
-/// The names secrets are kept under (`SecretNames`).
-pub mod names {
-    /// The host password new projects start with.
-    pub const DEFAULT_HOST_PASSWORD: &str = "dnn-defaults/host-password";
-    /// The password of the SQL Server login new projects use (Settings → Database server, SQL Server authentication).
-    pub const DATABASE_SERVER_PASSWORD: &str = "database-server/password";
-}
+/// The names of the secrets DNN Manager keeps (`SecretNames`).
+pub use dnnm_application::use_cases::app_data::secret_names as names;
 
 /// The name of the settings' encryption key in the OS's store.
 pub const KEY_NAME: &str = "settings/encryption-key";
@@ -135,7 +130,9 @@ mod store {
             match unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) } {
                 Ok(()) => Ok(()),
                 Err(e) if e.code() == ERROR_NOT_FOUND.to_hresult() => Ok(()),
-                Err(e) => Err(format!("Could not remove it from the Windows Credential Manager: {}", e.message().trim())),
+                Err(e) => {
+                    Err(format!("Could not remove it from the Windows Credential Manager: {}", e.message().trim()))
+                }
             }
         }
     }
@@ -196,6 +193,20 @@ mod store {
 const AES_PREFIX: &str = "aesgcm:";
 const DPAPI_PREFIX: &str = "dpapi:";
 const NONCE_BYTES: usize = 12;
+
+impl dnnm_application::use_cases::app_data::SecretStore for CredentialStore {
+    fn read(&self, name: &str) -> Option<String> {
+        CredentialStore::read(self, name)
+    }
+
+    fn write(&self, name: &str, secret: &str) -> Result<(), String> {
+        CredentialStore::write(self, name, secret)
+    }
+
+    fn delete(&self, name: &str) -> Result<(), String> {
+        CredentialStore::delete(self, name)
+    }
+}
 
 /// Whether `value` is an encrypted one (`aesgcm:…`, or `dpapi:…` from before).
 pub fn is_protected(value: &str) -> bool {
@@ -460,7 +471,9 @@ mod tests {
         let mut rows = BTreeMap::from([(SA_PASSWORD_KEY.to_string(), "aesgcm:AAAA".to_string())]);
         let error = unprotect_rows_with(&mut rows, r"C:\x\dnnmanager.db", |_| Err("no".into())).unwrap_err();
         assert_eq!(error.message, r"The settings in C:\x\dnnmanager.db have an SA password that can't be decrypted.");
-        assert!(error.hints[0].starts_with("sqlServer.saPassword was encrypted by another user or on another computer"));
+        assert!(
+            error.hints[0].starts_with("sqlServer.saPassword was encrypted by another user or on another computer")
+        );
     }
 
     /// A value the Windows app saved with DPAPI still decrypts.

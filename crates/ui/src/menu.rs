@@ -11,7 +11,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::{App, Bounds, ClickEvent, ElementId, FontWeight, KeyBinding, Pixels, Point, SharedString, Window, actions, anchored, canvas, deferred, div, point, prelude::*};
+use gpui::{
+    App, Bounds, ClickEvent, ElementId, FontWeight, KeyBinding, Pixels, Point, SharedString, Window, actions, anchored,
+    canvas, deferred, div, point, prelude::*,
+};
 
 use crate::focus::{FocusNext, FocusPrevious};
 use crate::theme::Theme;
@@ -49,7 +52,11 @@ pub enum MenuItem {
     /// A heading in a submenu ("DNN", "IIS"): muted, not clickable.
     Heading(SharedString),
     Separator,
-    Submenu { label: SharedString, enabled: bool, items: Vec<MenuItem> },
+    Submenu {
+        label: SharedString,
+        enabled: bool,
+        items: Vec<MenuItem>,
+    },
 }
 
 impl MenuItem {
@@ -129,9 +136,7 @@ impl ContextMenu {
 
 /// Records the bounds of the element it fills (and the window's width) as it is laid out.
 fn measure(record: impl Fn(Bounds<Pixels>, Pixels) + 'static) -> impl IntoElement {
-    canvas(move |bounds, window, _| record(bounds, window.viewport_size().width), |_, _, _, _| {})
-        .absolute()
-        .inset_0()
+    canvas(move |bounds, window, _| record(bounds, window.viewport_size().width), |_, _, _, _| {}).absolute().inset_0()
 }
 
 /// Draws a menu's list. `on_close` is called after an item runs; `on_hover_submenu` when the mouse rests on a
@@ -192,24 +197,26 @@ fn list(
             MenuItem::Item { label, enabled, bold, tooltip, shortcut, action } => {
                 let (action, close, hover) = (action.clone(), on_close.clone(), on_hover_submenu.clone());
                 let enabled = *enabled;
-                menu.child(inset().child(
-                    row(enabled)
-                        .when(*bold, |d| d.font_weight(FontWeight::SEMIBOLD))
-                        .when_some(tooltip.clone(), |d, tip| d.tip(tip))
-                        .on_hover(move |hovered, window, cx| {
-                            if *hovered {
-                                hover(None, window, cx);
-                            }
-                        })
-                        .when(enabled, |d| {
-                            d.on_click(move |_: &ClickEvent, window, cx| {
-                                close(window, cx);
-                                action(window, cx);
+                menu.child(
+                    inset().child(
+                        row(enabled)
+                            .when(*bold, |d| d.font_weight(FontWeight::SEMIBOLD))
+                            .when_some(tooltip.clone(), |d, tip| d.tip(tip))
+                            .on_hover(move |hovered, window, cx| {
+                                if *hovered {
+                                    hover(None, window, cx);
+                                }
                             })
-                        })
-                        .child(label.clone())
-                        .when_some(shortcut.clone(), |d, keys| d.child(div().text_color(c.text_muted).child(keys))),
-                ))
+                            .when(enabled, |d| {
+                                d.on_click(move |_: &ClickEvent, window, cx| {
+                                    close(window, cx);
+                                    action(window, cx);
+                                })
+                            })
+                            .child(label.clone())
+                            .when_some(shortcut.clone(), |d, keys| d.child(div().text_color(c.text_muted).child(keys))),
+                    ),
+                )
             }
             MenuItem::Submenu { label, enabled, items: sub } => {
                 let hover = on_hover_submenu.clone();
@@ -291,10 +298,11 @@ pub fn render(
         Rc::new(on_hover_submenu),
         &menu.placement,
         cx,
-    )
-    .key_context("Menu")
-    .on_action(move |_: &CloseMenu, window, cx| escape(window, cx));
-    let content = crate::fade_in(focus::trap(content, &handle), "context-menu-fade", cx);
+    );
+    let layer = focus::trap(div().flex(), &handle)
+        .key_context("Menu")
+        .on_action(move |_: &CloseMenu, window, cx| escape(window, cx));
+    let content = crate::fade_in(layer.child(content), "context-menu-fade", cx);
     // Under the menu, over everything else: a layer as large as the window that closes it at a press anywhere - the
     // panel, the title bar, wherever it was opened from. (Its submenus are inside the menu, so a press there is not
     // outside it.)
@@ -306,10 +314,8 @@ pub fn render(
         .occlude()
         .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| left(window, cx))
         .on_mouse_down(gpui::MouseButton::Right, move |_, window, cx| right(window, cx));
-    div()
-        .child(deferred(anchored().position(Point::default()).snap_to_window().child(catcher)).with_priority(2))
-        .child(
-            deferred(anchored().anchor(menu.anchor).position(menu.position).snap_to_window().child(content))
-                .with_priority(3),
-        )
+    div().child(deferred(anchored().position(Point::default()).snap_to_window().child(catcher)).with_priority(2)).child(
+        deferred(anchored().anchor(menu.anchor).position(menu.position).snap_to_window().child(content))
+            .with_priority(3),
+    )
 }

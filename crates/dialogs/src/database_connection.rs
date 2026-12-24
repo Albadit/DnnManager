@@ -9,7 +9,10 @@
 use dnnm_ui::px;
 use std::sync::Arc;
 
-use gpui::{AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription, Task, Window, div, prelude::*};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString,
+    Subscription, Task, Window, div, prelude::*,
+};
 
 use dnnm_application::use_cases::database_connection::{
     ConnectionDefaults, DatabaseCheckReport, DatabaseConnection, DatabaseKind, SqlAuthentication,

@@ -565,7 +565,10 @@ async fn update_aliases(
 /// Adds `alias` to portal 0 unless a portal has it already; 1 when added.
 /// Whether PortalAlias has IsPrimary (DNN 7.1 and later).
 async fn has_is_primary(conn: &mut Conn, q: &str) -> Result<bool, SqlError> {
-    Ok(!matches!(conn.scalar(&format!("SELECT COL_LENGTH('dbo.[{q}PortalAlias]', 'IsPrimary')"), &[]).await?, Value::Null))
+    Ok(!matches!(
+        conn.scalar(&format!("SELECT COL_LENGTH('dbo.[{q}PortalAlias]', 'IsPrimary')"), &[]).await?,
+        Value::Null
+    ))
 }
 
 async fn insert_alias(conn: &mut Conn, q: &str, alias: &str, primary: bool) -> Result<i64, SqlError> {

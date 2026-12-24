@@ -126,7 +126,9 @@ pub fn show_window(_hwnd: isize, _show: bool) {}
 #[cfg(windows)]
 pub fn show_window(hwnd: isize, show: bool) {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{IsIconic, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        IsIconic, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow,
+    };
     let hwnd = HWND(hwnd as _);
     // SAFETY: a window handle of this process; a stale one only fails the calls.
     unsafe {

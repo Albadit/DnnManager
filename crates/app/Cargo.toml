@@ -12,19 +12,12 @@ path = "src/main.rs"
 
 [dependencies]
 dnnm-application.workspace = true
-dnnm-infrastructure.workspace = true
-dnnm-keepwarm = { path = "../keepwarm" }
-dnnm-logs = { path = "../logs" }
-dnnm-system = { path = "../system" }
-dnnm-terminal = { path = "../terminal" }
-dnnm-ui = { path = "../ui" }
+# The system, through this crate only - never an adapter crate (crates/wiring/tests/architecture.rs).
 dnnm-wiring = { path = "../wiring" }
-dnnm-openwith = { path = "../openwith" }
 dnnm-dialogs = { path = "../dialogs" }
-dnnm-diagnostics = { path = "../diagnostics" }
-dnnm-sql = { path = "../sql" }
-dnnm-dnn = { path = "../dnn" }
+dnnm-terminal = { path = "../terminal" }
 dnnm-tray = { path = "../tray" }
+dnnm-ui = { path = "../ui" }
 raw-window-handle = "0.6"
 gpui = "0.2.2"
 futures = "0.3"

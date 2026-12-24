@@ -11,7 +11,13 @@ use crate::scale::px;
 use std::ops::Range;
 
 use futures::StreamExt;
-use gpui::{App, BorderStyle, Bounds, ClipboardItem, Context, CursorStyle, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, Font, FontFallbacks, FontStyle, FontWeight, Hsla, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollWheelEvent, ShapedLine, SharedString, Size, Task, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, font, outline, point, prelude::*, rgb, size};
+use gpui::{
+    App, BorderStyle, Bounds, ClipboardItem, Context, CursorStyle, ElementInputHandler, Entity, EntityInputHandler,
+    EventEmitter, FocusHandle, Focusable, Font, FontFallbacks, FontStyle, FontWeight, Hsla, KeyDownEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollWheelEvent, ShapedLine, SharedString,
+    Size, Task, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, font, outline, point, prelude::*,
+    rgb, size,
+};
 
 use crate::buffer::{Cell, CellStyle, colour_rgb};
 use crate::session::{SessionEvent, TerminalSession};
@@ -643,7 +649,10 @@ fn prepaint(view: &Entity<TerminalView>, bounds: Bounds<Pixels>, window: &mut Wi
         // The Find bar's matches on this line, under the selection.
         for &(column, columns, current) in view.find_marks.get(&index).map(Vec::as_slice).unwrap_or_default() {
             frame.overlays.push(fill(
-                Bounds::new(point(origin.x + cell.width * column as f32, y), size(cell.width * columns as f32, cell.height)),
+                Bounds::new(
+                    point(origin.x + cell.width * column as f32, y),
+                    size(cell.width * columns as f32, cell.height),
+                ),
                 if current { find_current } else { find_other },
             ));
         }

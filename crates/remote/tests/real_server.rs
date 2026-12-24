@@ -16,7 +16,9 @@ use dnnm_remote::Servers as Sftp;
 fn server() -> Option<(Environment, String)> {
     let spec = std::env::var("DNNM_SFTP_TEST").ok()?;
     let parts: Vec<&str> = spec.splitn(5, ':').collect();
-    let [host, port, user, password, folder] = parts[..] else { panic!("DNNM_SFTP_TEST: host:port:user:password:folder") };
+    let [host, port, user, password, folder] = parts[..] else {
+        panic!("DNNM_SFTP_TEST: host:port:user:password:folder")
+    };
     let env = Environment {
         id: "real-server-test".into(),
         project: "test".into(),

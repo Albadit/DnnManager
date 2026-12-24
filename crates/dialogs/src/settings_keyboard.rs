@@ -339,13 +339,8 @@ impl ShortcutRow {
 
     /// Whether every word of `search` is in its title, area or shortcut.
     pub fn matches(&self, search: &str) -> bool {
-        let text = format!(
-            "{} {} {}",
-            self.command.title,
-            self.command.area,
-            write_list(&self.shortcuts)
-        )
-        .to_lowercase();
+        let text =
+            format!("{} {} {}", self.command.title, self.command.area, write_list(&self.shortcuts)).to_lowercase();
         search.split_whitespace().all(|w| text.contains(&w.to_lowercase()))
     }
 }
@@ -610,7 +605,9 @@ mod tests {
         let custom = BTreeMap::from([("view.none".to_string(), paste.clone())]);
         assert_eq!(
             rows(&commands(), &custom)[3].warning,
-            format!("{paste} edits in text boxes (copy, paste, undo, a word at a time) - it won't do that there any more.")
+            format!(
+                "{paste} edits in text boxes (copy, paste, undo, a word at a time) - it won't do that there any more."
+            )
         );
     }
 
@@ -656,7 +653,9 @@ mod tests {
         let shared = BTreeMap::from([("view.none".to_string(), format!("Shift+F5, {paste}"))]);
         let rows = rows(&c, &shared);
         assert_eq!(rows[3].shortcuts_text(), format!("{}, {paste}", here("Shift+F5")));
-        assert!(rows[3].warning.contains(&format!("{} is also the shortcut of Project: Stop project", here("Shift+F5"))));
+        assert!(
+            rows[3].warning.contains(&format!("{} is also the shortcut of Project: Stop project", here("Shift+F5")))
+        );
         assert!(rows[3].warning.contains(&format!("{paste} edits in text boxes")));
         assert!(rows[3].matches(&paste.to_lowercase()));
         assert_eq!(parse_list(""), Vec::<Shortcut>::new());

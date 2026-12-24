@@ -9,12 +9,15 @@ use crate::px;
 use crate::{Icon, IconSize};
 use std::rc::Rc;
 
-use gpui::{App, ClickEvent, Div, ElementId, Entity, FocusHandle, Focusable, FontWeight, KeyBinding, MouseButton, MouseDownEvent, SharedString, Stateful, Window, actions, anchored, canvas, deferred, div, prelude::*};
+use gpui::{
+    App, ClickEvent, Div, ElementId, Entity, FocusHandle, Focusable, FontWeight, KeyBinding, MouseButton,
+    MouseDownEvent, SharedString, Stateful, Window, actions, anchored, canvas, deferred, div, prelude::*,
+};
 
 use crate::text_input::TextInput;
-use crate::{Pad, Tip};
 use crate::theme::Theme;
 use crate::{ButtonKind, button, icon_sized, icons};
+use crate::{Pad, Tip};
 
 /// How a dialog ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,13 +75,14 @@ pub fn frame_with_tip(
                 .gap(px(12.0))
                 .pad(px(17.0), px(20.0))
                 .child({
-                    let title = div().text_size(theme.text.heading).font_weight(FontWeight::SEMIBOLD).child(title.into());
+                    let title =
+                        div().text_size(theme.text.heading).font_weight(FontWeight::SEMIBOLD).child(title.into());
                     match tip {
                         Some(tip) => crate::with_tip(title, "dialog-title-tip", tip, cx),
                         None => div().flex().child(title),
                     }
                 })
-                .child(div().id("dialog-body").flex_1().min_h_0().overflow_y_scroll().child(body)),
+                .child(crate::focus::scroll_area("dialog-body", div().flex_1().min_h_0().child(body))),
         )
         .child(
             div()
@@ -134,7 +138,8 @@ pub fn field_error(problem: Option<SharedString>, cx: &App) -> Option<Div> {
             .gap(px(icons::LABEL_GAP))
             .text_color(c.error_text)
             .child(crate::line_icon(Icon::Error, IconSize::Medium, c.error_text, cx))
-            .child(p)
+            // Its own box: bare text beside the glyph runs past the dialog's edge instead of wrapping.
+            .child(div().flex_1().min_w_0().child(p))
     })
 }
 
@@ -162,6 +167,7 @@ pub fn check(id: impl Into<ElementId>, checked: bool, text: impl Into<SharedStri
     crate::focusable_bare(div().id(id), cx)
         .rounded(theme.metrics.control_radius)
         .flex()
+        .min_w_0() // a long text wraps instead of running out of a narrow window
         .items_center()
         .gap(px(8.0))
         .pad(px(4.0), px(0.0))
@@ -176,11 +182,16 @@ pub fn check(id: impl Into<ElementId>, checked: bool, text: impl Into<SharedStri
                 .rounded(theme.metrics.small_radius)
                 .border_1()
                 .when(checked, |d| {
-                    d.bg(c.accent).border_color(c.accent).child(icon_sized(Icon::Check, IconSize::Small, c.on_accent, cx))
+                    d.bg(c.accent).border_color(c.accent).child(icon_sized(
+                        Icon::Check,
+                        IconSize::Small,
+                        c.on_accent,
+                        cx,
+                    ))
                 })
                 .when(!checked, |d| d.bg(c.input_bg).border_color(c.input_border)),
         )
-        .child(text.into())
+        .child(div().flex_1().min_w_0().child(text.into()))
 }
 
 /// A radio button with its text (`RadioButton`); Tab reaches it and Space chooses it.
@@ -210,7 +221,10 @@ pub fn radio(id: impl Into<ElementId>, chosen: bool, text: impl Into<SharedStrin
         .child(text.into())
 }
 
-actions!(select, [SelectNext, SelectPrevious, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectConfirm, SelectClose]);
+actions!(
+    select,
+    [SelectNext, SelectPrevious, SelectFirst, SelectLast, SelectPageDown, SelectPageUp, SelectConfirm, SelectClose]
+);
 
 /// The keys of a [`select`] that has the focus, in its "Select" context. That context is deeper than a dialog's
 /// "Modal", so Esc closes an open list before it closes the dialog (and goes on to the dialog when the list is shut).
@@ -301,8 +315,11 @@ pub fn select_rows(
     let count = row_of.len();
     let chosen = chosen_option(&rows);
     let grouped = rows.iter().any(|r| matches!(r, SelectRow::Heading(_)));
-    let (height, text_size) =
-        if look.compact { (px(COMPACT_HEIGHT), theme.text.caption) } else { (theme.metrics.control_height, theme.text.body) };
+    let (height, text_size) = if look.compact {
+        (px(COMPACT_HEIGHT), theme.text.caption)
+    } else {
+        (theme.metrics.control_height, theme.text.body)
+    };
     let (scroll, focus, highlight, placed) = SELECTS.with(|s| {
         let mut s = s.borrow_mut();
         let state = s.entry(key.to_string()).or_insert_with(|| SelectState::new(cx));
@@ -379,8 +396,7 @@ pub fn select_rows(
     div()
         .relative()
         .child(
-            div()
-                .id(id)
+            crate::focus::revealed(div().id(id), cx)
                 .key_context("Select")
                 .track_focus(&focus)
                 .relative()
@@ -454,7 +470,9 @@ pub fn select_rows(
                     .when_some(tip, |d, tip| d.tip(tip))
                     .when(chosen, |d| d.bg(c.selection_bg))
                     // The highlight - the row under the mouse or picked with the keys - over the chosen row as well.
-                    .when(lit, |d| d.bg(if chosen { c.selection_bg.blend(c.command_center_hover_bg) } else { c.hover_bg }))
+                    .when(lit, |d| {
+                        d.bg(if chosen { c.selection_bg.blend(c.command_center_hover_bg) } else { c.hover_bg })
+                    })
                     .on_mouse_move(move |_, window, _| {
                         let moved = SELECTS.with(|s| {
                             let mut s = s.borrow_mut();
@@ -675,6 +693,8 @@ thread_local! {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{div, prelude::*};
+
     use super::{Move, SelectRow, chosen_option, option_rows};
 
     #[test]
@@ -728,5 +748,59 @@ mod tests {
         let rows = vec![SelectRow::Heading("Sites".into()), SelectRow::option("a", false)];
         assert_eq!(chosen_option(&rows), None);
         assert!(option_rows(&[SelectRow::Heading("x".into())]).is_empty());
+    }
+
+    /// Troubleshoot's nesting: a column in a row in a column, no wider than the window.
+    struct Boxes(gpui::Pixels);
+
+    impl gpui::Render for Boxes {
+        fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            const LONG: &str = "Logs - what DNN Manager and its operations wrote (12 KB)";
+            let column = || div().flex().flex_col();
+            let boxed = |name: &'static str, text: &'static str, cx: &gpui::App| {
+                div().debug_selector(|| name.into()).child(super::check(name, true, text, cx))
+            };
+            div().size_full().flex().child(
+                div().w(self.0).flex().justify_center().child(
+                    column().w_full().max_w(gpui::px(860.0)).child(
+                        column()
+                            .child(
+                                div()
+                                    .debug_selector(|| "bare".into())
+                                    .flex()
+                                    .flex_col()
+                                    .child(super::check("bare", true, LONG, cx)),
+                            )
+                            .child(column().child(super::check("a", true, LONG, cx)).child(boxed("long", LONG, cx)))
+                            .child(boxed("short", "Yes", cx))
+                            .child(crate::with_tip(boxed("in-a-row", LONG, cx), "tip", "Why", cx)),
+                    ),
+                ),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn a_check_boxs_text_wraps_only_when_it_has_no_room(cx: &mut gpui::TestAppContext) {
+        use dnnm_application::settings::{Density, ThemeChoice};
+        let theme = crate::Theme::new(ThemeChoice::Dark, gpui::WindowAppearance::Dark, 13, Density::Default);
+        cx.update(|cx| cx.set_global(theme));
+        let (view, cx) = cx.add_window_view(|_, _| Boxes(gpui::px(900.0)));
+        cx.run_until_parked();
+        let line = cx.debug_bounds("short").unwrap().size.height;
+        for name in ["bare", "long", "in-a-row"] {
+            let height = cx.debug_bounds(name).unwrap().size.height;
+            assert!((height - line).abs() < gpui::px(1.0), "{name} is one line: {height:?}, not {line:?}");
+        }
+        let tipped = cx.debug_bounds("in-a-row").unwrap().size.width;
+        assert!(tipped < gpui::px(800.0), "its info tip stays beside the text: {tipped:?}");
+        view.update(cx, |v, cx| {
+            v.0 = gpui::px(200.0);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let narrow = cx.debug_bounds("long").unwrap().size;
+        assert!(narrow.height > line && narrow.height < line * 6.0, "{narrow:?}");
+        assert!(narrow.width <= gpui::px(200.0), "{narrow:?}");
     }
 }

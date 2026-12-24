@@ -3,7 +3,7 @@
 //! otherwise), this PC's figures (2 s), IIS's own state, the one operation that may run at a time with its Output,
 //! and the toasts.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -14,12 +14,20 @@ use dnnm_application::iis::{IisManager, IisServerAction, IisServerState};
 use dnnm_application::operation::{Operation, Outcome};
 use dnnm_application::project::ProjectState;
 use dnnm_application::settings::{Settings, SettingsStore};
+use dnnm_application::state::UnfinishedOperation;
+use dnnm_application::use_cases::app_data::{SecretStore, SignInTask};
 use dnnm_application::use_cases::{SiteAction, control_sites, iis_server};
-use dnnm_infrastructure::app_db::AppDatabase;
-use dnnm_infrastructure::host_resources::{HostResources, HostSampler};
-use dnnm_infrastructure::process_stats::ProcessSampler;
-use dnnm_infrastructure::site_folder::{folder_projects, folder_size, read_folder};
-use dnnm_keepwarm::{KeepWarmConfig, KeepWarmEvent, KeepWarmService, KeepWarmSettings, KeepWarmSite, KeepWarmStatus};
+use dnnm_wiring::app_data::{StandInSystem, SystemSignIn};
+use dnnm_wiring::keep_warm::{
+    self, KeepWarmConfig, KeepWarmEvent, KeepWarmService, KeepWarmSettings, KeepWarmSite, KeepWarmStatus,
+};
+use dnnm_wiring::monitor::{
+    self, FolderSizes, HostResources, HostSampler, HostsKeeper, HostsNotice, ProcessSampler, SiteDatabaseCheck,
+    Snapshot, read_snapshot,
+};
+use dnnm_wiring::prerequisites::CredentialStore;
+use dnnm_wiring::start::{self, RunLog};
+use dnnm_wiring::{AppDatabase, Services};
 use futures::StreamExt;
 
 use crate::runner::{self, Controls, LineKind, LogLine, Message, PromptRequest};
@@ -28,8 +36,6 @@ const PROJECTS_EVERY_SHOWN: Duration = Duration::from_secs(5);
 const PROJECTS_EVERY_HIDDEN: Duration = Duration::from_secs(30);
 const HOST_EVERY: Duration = Duration::from_secs(2);
 const SIZE_EVERY: Duration = Duration::from_secs(60);
-/// The running operation's record (`UnfinishedOperation.Area`).
-const UNFINISHED: &str = "operation";
 /// Each site's SQL Server is asked this often (5 s time-out each, in parallel).
 const SQL_EVERY: Duration = Duration::from_secs(15);
 
@@ -139,14 +145,6 @@ impl Toast {
     }
 }
 
-/// What one read of IIS and the folders found.
-struct Snapshot {
-    projects: Result<Vec<ProjectState>, String>,
-    iis_state: IisServerState,
-    /// Every IIS site, DNN or not - New project checks an address against them.
-    all_sites: Option<Vec<(String, dnnm_application::iis::IisSiteRuntime)>>,
-}
-
 /// What runs when the operation ends, with how it ended.
 type OnDone = Box<dyn FnOnce(&Outcome, &mut App)>;
 
@@ -189,10 +187,13 @@ pub struct Store {
     /// Keep warm (`KeepWarmService`): requests the sites kept warm so IIS doesn't shut them down for being idle.
     keep_warm: Arc<KeepWarmService>,
     /// The day's log file gets every operation's lines, as the Output tab does (`ActivityLog`).
-    run_log: Arc<dnnm_logs::run_log::RunLog>,
+    run_log: Arc<RunLog>,
     /// Keeps the hosts file's DNN Manager block in step with the sites' host names (`HostsFileService`); None for the
     /// fixture, which mustn't change the system.
-    hosts: Option<dnnm_system::hosts::HostsKeeper>,
+    hosts: Option<HostsKeeper>,
+    /// The password store and the sign-in task - in memory for the fixture.
+    secrets: Arc<dyn SecretStore>,
+    sign_in: Arc<dyn SignInTask>,
     /// IIS is the real one, not the fixture: the system may be changed and the operation record kept.
     pub(crate) real_system: bool,
     /// Each site's keep-warm status, by lower-cased name.
@@ -203,21 +204,16 @@ pub struct Store {
     pub projects_shown: bool,
     /// The Size column is shown: measure the folders.
     pub measure_sizes: bool,
-    sizes: Arc<Mutex<HashMap<String, u64>>>,
+    sizes: Arc<Mutex<FolderSizes>>,
     /// The last answer of each site's SQL Server (`SiteDatabaseChecks`), by site name.
-    sql_checks: Arc<Mutex<HashMap<String, dnnm_sql::tester::SiteDatabaseCheck>>>,
+    sql_checks: Arc<Mutex<HashMap<String, SiteDatabaseCheck>>>,
     sampler: Arc<Mutex<ProcessSampler>>,
     next_toast: u64,
     _tasks: Vec<Task<()>>,
 }
 
 impl Store {
-    pub fn new(
-        db: AppDatabase,
-        iis: Arc<dyn IisManager>,
-        run_log: Arc<dnnm_logs::run_log::RunLog>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(db: AppDatabase, iis: Arc<dyn IisManager>, run_log: Arc<RunLog>, cx: &mut Context<Self>) -> Self {
         let (settings, settings_problem) = match db.load() {
             Ok(s) if s.is_newer_than_build() => (
                 Settings::default(),
@@ -228,6 +224,7 @@ impl Store {
         };
         let measure_sizes = settings.project_columns().iter().any(|c| c == "size");
         let (keep_warm, keep_warm_task) = start_keep_warm(&db, &settings, cx);
+        let stand_in = Arc::new(StandInSystem::default());
         let mut store = Self {
             settings,
             settings_problem,
@@ -254,6 +251,8 @@ impl Store {
             keep_warm,
             run_log,
             hosts: None,
+            secrets: stand_in.clone(),
+            sign_in: stand_in,
             real_system: false,
             keep_warm_status: HashMap::new(),
             output_unseen_failure: false,
@@ -265,8 +264,13 @@ impl Store {
             next_toast: 0,
             _tasks: Vec::new(),
         };
-        store._tasks =
-            vec![store.watch_projects(cx), store.watch_host(cx), store.measure_folders(cx), store.watch_sql(cx), keep_warm_task];
+        store._tasks = vec![
+            store.watch_projects(cx),
+            store.watch_host(cx),
+            store.measure_folders(cx),
+            store.watch_sql(cx),
+            keep_warm_task,
+        ];
         store
     }
 
@@ -325,40 +329,24 @@ impl Store {
     fn watch_sql(&self, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
-                let Ok((folders, options, checks)) = this.update(cx, |s, _| {
+                let Ok((folders, settings, checks)) = this.update(cx, |s, _| {
                     let folders: Vec<(String, PathBuf)> = s
                         .projects
                         .iter()
                         .filter(|p| p.database_name.is_some() && !p.database_is_file)
                         .map(|p| (p.name.clone(), p.directory.clone()))
                         .collect();
-                    let options = dnnm_sql::model::DatabaseServerOptions {
-                        kind: s.settings.get("sqlServer.type").unwrap_or("container").to_string(),
-                        server: s.settings.get("sqlServer.server").unwrap_or_default().to_string(),
-                    };
-                    (folders, options, s.sql_checks.clone())
+                    (folders, s.settings.clone(), s.sql_checks.clone())
                 }) else {
                     break;
                 };
                 if !folders.is_empty() {
                     let answers = cx
                         .background_executor()
-                        .spawn(async move {
-                            let sites: std::collections::BTreeMap<String, dnnm_sql::model::SiteSqlConnection> = folders
-                                .into_iter()
-                                .filter_map(|(name, dir)| {
-                                    let config = dnnm_infrastructure::web_config::read_database_connection(
-                                        &dir.join("web.config"),
-                                    )
-                                    .ok()?;
-                                    dnnm_sql::tester::site_sql_connection(&config, &options).map(|c| (name, c))
-                                })
-                                .collect();
-                            dnnm_sql::tester::ask(&dnnm_sql::tester::SqlClientTester, &sites, None)
-                        })
+                        .spawn(async move { monitor::check_databases(&settings, folders) })
                         .await;
                     if let Ok(mut checks) = checks.lock() {
-                        *checks = answers.into_iter().collect();
+                        *checks = answers;
                     }
                     let _ = this.update(cx, |s, cx| {
                         s.apply_sql_checks();
@@ -396,10 +384,7 @@ impl Store {
                 if wanted && !folders.is_empty() {
                     cx.background_executor()
                         .spawn(async move {
-                            let measured: HashMap<String, u64> = folders
-                                .into_iter()
-                                .filter_map(|(name, dir)| folder_size(&dir).map(|size| (name, size)))
-                                .collect();
+                            let measured = monitor::measure_folders(folders);
                             if let Ok(mut sizes) = sizes.lock() {
                                 *sizes = measured;
                             }
@@ -421,14 +406,13 @@ impl Store {
     /// The real IIS is read (not the fixture): the hosts file follows it, and a running operation is recorded so a
     /// later start can say what may be left half done. The fixture changes neither.
     pub fn use_real_system(&mut self) {
-        // The hosts file the site names go in is Windows' (System32\drivers\etc) - IIS's sites are there only.
-        if cfg!(windows) {
-            self.hosts = Some(dnnm_system::hosts::HostsKeeper::new(dnnm_system::hosts::default_path()));
-        }
+        self.hosts = monitor::hosts_keeper();
+        self.secrets = Arc::new(CredentialStore);
+        self.sign_in = Arc::new(SystemSignIn);
         self.real_system = true;
     }
 
-    fn apply(&mut self, snapshot: Snapshot) -> Vec<dnnm_system::hosts::Notice> {
+    fn apply(&mut self, snapshot: Snapshot) -> Vec<HostsNotice> {
         let mut notices = Vec::new();
         self.iis_state = snapshot.iis_state;
         if snapshot.all_sites.is_some() {
@@ -490,8 +474,14 @@ impl Store {
     }
 
     /// What a use case gets to act on (`dnnm_wiring::Services`): IIS, the database, the settings as they are now.
-    pub fn services(&self) -> dnnm_wiring::Services {
-        dnnm_wiring::Services { iis: self.iis.clone(), db: self.db.clone(), settings: self.settings.clone() }
+    pub fn services(&self) -> Services {
+        Services {
+            iis: self.iis.clone(),
+            db: self.db.clone(),
+            settings: self.settings.clone(),
+            secrets: self.secrets.clone(),
+            sign_in: self.sign_in.clone(),
+        }
     }
 
     /// IIS, for what the views read themselves (a site's log folder).
@@ -632,9 +622,9 @@ impl Store {
                     };
                 }
                 match &outcome {
-                    Outcome::Finished => self.run_log.end_run(dnnm_logs::run_log::RunStatus::Finished, None),
-                    Outcome::Cancelled => self.run_log.end_run(dnnm_logs::run_log::RunStatus::Cancelled, None),
-                    Outcome::Failed(e) => self.run_log.end_run(dnnm_logs::run_log::RunStatus::Failed, Some(e)),
+                    Outcome::Finished => self.run_log.end_run(start::RunStatus::Finished, None),
+                    Outcome::Cancelled => self.run_log.end_run(start::RunStatus::Cancelled, None),
+                    Outcome::Failed(e) => self.run_log.end_run(start::RunStatus::Failed, Some(e)),
                 }
                 for site in std::mem::take(&mut self.keep_warm_forget) {
                     self.keep_warm.set_enabled(&site, false);
@@ -661,72 +651,38 @@ impl Store {
         }
     }
 
-    /// The running operation on disk (`UnfinishedOperation`, state area `operation`): its title, when it started, and
-    /// what it would undo now - written as it changes, deleted when it ends.
+    /// The running operation on disk, for the next start should DNN Manager end now - written as it changes, deleted
+    /// when it ends. A failed write is only logged: the operation itself goes on.
     fn write_unfinished(&self, left: &[String]) {
         if !self.real_system {
             return;
         }
         let Some(run) = self.runs.last() else { return };
-        let db = &self.db;
-        let _ = db.set_state(UNFINISHED, "title", &run.title);
-        if db.state(UNFINISHED, "startedUtc").ok().flatten().is_none() {
-            let _ = db.set_state(UNFINISHED, "startedUtc", &dnnm_application::records::utc_now_round_trip());
-        }
-        let before: usize = db.state(UNFINISHED, "left").ok().flatten().and_then(|c| c.parse().ok()).unwrap_or(0);
-        for i in left.len()..before {
-            let _ = db.delete_state(UNFINISHED, &format!("left[{i}]"));
-        }
-        let _ = db.set_state(UNFINISHED, "left", &left.len().to_string());
-        for (i, what) in left.iter().enumerate() {
-            let _ = db.set_state(UNFINISHED, &format!("left[{i}]"), what);
+        if let Err(e) = UnfinishedOperation::write(&self.db, &run.title, left) {
+            log::warn!("The running operation couldn't be noted: {e}");
         }
     }
 
     fn clear_unfinished(&self) {
-        if !self.real_system {
-            return;
-        }
-        let db = &self.db;
-        let count: usize = db.state(UNFINISHED, "left").ok().flatten().and_then(|c| c.parse().ok()).unwrap_or(0);
-        for i in 0..count {
-            let _ = db.delete_state(UNFINISHED, &format!("left[{i}]"));
-        }
-        for key in ["title", "startedUtc", "left"] {
-            let _ = db.delete_state(UNFINISHED, key);
+        if self.real_system
+            && let Err(e) = UnfinishedOperation::clear(&self.db)
+        {
+            log::warn!("The operation's note couldn't be removed: {e}");
         }
     }
 
     /// At start: an operation that was running when DNN Manager ended (`MainWindow` - "didn't finish").
     pub fn report_unfinished(&mut self, cx: &mut Context<Self>) {
+        use dnnm_wiring::desktop::{from_round_trip, short_date_time};
         if !self.real_system {
             return;
         }
-        let Some(title) = self.db.state(UNFINISHED, "title").ok().flatten() else { return };
-        let started = self
-            .db
-            .state(UNFINISHED, "startedUtc")
-            .ok()
-            .flatten()
-            .and_then(|s| dnnm_infrastructure::local_time::from_round_trip(&s))
-            .map(dnnm_infrastructure::local_time::short_date_time)
-            .unwrap_or_default();
-        let count: usize = self.db.state(UNFINISHED, "left").ok().flatten().and_then(|c| c.parse().ok()).unwrap_or(0);
-        let left: Vec<String> =
-            (0..count).filter_map(|i| self.db.state(UNFINISHED, &format!("left[{i}]")).ok().flatten()).collect();
-        let what = if left.is_empty() {
-            "It hadn't changed anything that needed undoing yet.".to_string()
-        } else {
-            format!("It may have left half done what these would have undone: {}.", left.join("; "))
-        };
-        log::warn!("'{title}' didn't finish - DNN Manager ended while it ran");
+        let Some(unfinished) = UnfinishedOperation::read(&self.db) else { return };
+        let started =
+            unfinished.started_utc.as_deref().and_then(from_round_trip).map(short_date_time).unwrap_or_default();
+        log::warn!("'{}' didn't finish - DNN Manager ended while it ran", unfinished.title);
         self.clear_unfinished();
-        self.toast(
-            ToastKind::Warning,
-            format!("'{title}' didn't finish - DNN Manager ended while it ran (started {started}). {what}"),
-            true,
-            cx,
-        );
+        self.toast(ToastKind::Warning, unfinished.message(&started), true, cx);
     }
 
     /// Cancel: the operation stops and undoes what it did; pressed again while it undoes, the undo stops.
@@ -946,8 +902,12 @@ impl Store {
     /// Clear a site's cache (`ServerStore.ClearCacheAsync` → `ClearSiteCacheUseCase`): asks first; "Clearing cache…" once
     /// started; a toast when done.
     pub fn clear_cache(&mut self, name: String, cx: &mut Context<Self>) {
-        use dnnm_wiring::clear_site_cache::{CLEARING_CACHE, ClearSiteCacheRequest, clear_cache_title, clear_site_cache};
-        let Some(directory) = self.projects.iter().find(|p| p.name == name).map(|p| p.directory.clone()) else { return };
+        use dnnm_wiring::clear_site_cache::{
+            CLEARING_CACHE, ClearSiteCacheRequest, clear_cache_title, clear_site_cache,
+        };
+        let Some(directory) = self.projects.iter().find(|p| p.name == name).map(|p| p.directory.clone()) else {
+            return;
+        };
         if self.refuse_if_busy(cx) || self.fixture_refuses(cx) {
             return;
         }
@@ -972,7 +932,13 @@ impl Store {
         }
         let services = self.services();
         let title = dnnm_wiring::open_with::title(&request.entry);
-        self.run_operation(title, Vec::new(), "", move |op| dnnm_wiring::open_with::open_with(&services, request, op), cx);
+        self.run_operation(
+            title,
+            Vec::new(),
+            "",
+            move |op| dnnm_wiring::open_with::open_with(&services, request, op),
+            cx,
+        );
     }
 
     /// Start, Stop or Restart IIS from the status bar (`IisServerUseCase` - Stop and Restart ask first).
@@ -1006,9 +972,9 @@ impl Store {
             self.keep_warm.set_enabled(site, on);
             self.keep_warm_status.insert(site.to_lowercase(), self.keep_warm.status_of(site));
             let line = if on {
-                dnnm_keepwarm::view::switched_on_log(site, minutes)
+                keep_warm::view::switched_on_log(site, minutes)
             } else {
-                dnnm_keepwarm::view::switched_off_log(site)
+                keep_warm::view::switched_off_log(site)
             };
             log::info!("{line}");
         }
@@ -1072,61 +1038,8 @@ fn start_keep_warm(db: &AppDatabase, settings: &Settings, cx: &mut Context<Store
     (service, task)
 }
 
-/// One read: every IIS site with a DNN install (sites without `bin\DotNetNuke.dll` aren't listed), what its folder
-/// says, its worker processes' figures and its last measured size.
-fn read_snapshot(
-    iis: &dyn IisManager,
-    projects_folder: &std::path::Path,
-    sampler: &Mutex<ProcessSampler>,
-    sizes: &Mutex<HashMap<String, u64>>,
-) -> Snapshot {
-    let iis_state = iis.server_state();
-    let read = iis.site_runtimes().map_err(|e| e.0);
-    // No IIS off Windows: the DNN folders in the projects folder are the projects.
-    if !cfg!(windows) && read.is_err() {
-        let sizes = sizes.lock().map(|m| m.clone()).unwrap_or_default();
-        let mut projects = folder_projects(projects_folder);
-        for p in &mut projects {
-            p.size_bytes = sizes.get(&p.name).copied();
-        }
-        return Snapshot { projects: Ok(projects), iis_state, all_sites: None };
-    }
-    let all_sites = read.as_ref().ok().map(|sites| sites.iter().map(|(n, s)| (n.clone(), s.clone())).collect());
-    let projects = read.map(|sites| {
-        let sizes = sizes.lock().map(|m| m.clone()).unwrap_or_default();
-        let mut sampler = sampler.lock().ok();
-        let mut all_pids = HashSet::new();
-        let mut projects: Vec<ProjectState> = sites
-            .into_iter()
-            .map(|(name, site)| {
-                let mut p = ProjectState::from_site(name, site);
-                read_folder(&mut p, projects_folder);
-                p
-            })
-            .filter(|p| p.dnn_version.is_some())
-            .collect();
-        for p in &mut projects {
-            all_pids.extend(p.site.worker_process_ids.iter().copied());
-            if let Some(sampler) = sampler.as_mut() {
-                p.stats = sampler.sample(&p.site.worker_process_ids);
-            }
-            p.size_bytes = sizes.get(&p.name).copied();
-        }
-        if let Some(sampler) = sampler.as_mut() {
-            sampler.keep_only(&all_pids);
-        }
-        projects
-    });
-    Snapshot { projects, iis_state, all_sites }
-}
-
 /// Opens the store for the app's global use.
-pub fn new_store(
-    cx: &mut App,
-    db: AppDatabase,
-    iis: Arc<dyn IisManager>,
-    run_log: Arc<dnnm_logs::run_log::RunLog>,
-) -> Entity<Store> {
+pub fn new_store(cx: &mut App, db: AppDatabase, iis: Arc<dyn IisManager>, run_log: Arc<RunLog>) -> Entity<Store> {
     cx.new(|cx| Store::new(db, iis, run_log, cx))
 }
 

@@ -16,6 +16,8 @@ use dnnm_application::iis::IisManager;
 use dnnm_application::operation::{CANCELLED, CancelToken, Operation, Reporter};
 use dnnm_application::records::{ProjectRecord, ProjectRecords};
 use dnnm_application::settings::Settings;
+use dnnm_application::state::StateStore;
+use dnnm_application::use_cases::app_data::SecretStore;
 use dnnm_application::use_cases::setup_project::{
     self as use_case, BackupChoice, BackupProject, CheckOutcome, DatabaseCheck, DatabaseCheckOptions,
     DatabaseConnection, DatabaseKind, DnnAccount, NewProjectLookups, PageSecrets, SetupDeps, SetupOptions,
@@ -720,6 +722,7 @@ fn iis_features(settings: &Settings) -> Vec<dnnm_system::prereq::IisFeature> {
 pub struct PageLookups {
     settings: Settings,
     db: AppDatabase,
+    secrets: Arc<dyn SecretStore>,
     releases: ReleaseService,
     packages: Result<PackageInstaller, String>,
 }
@@ -729,6 +732,7 @@ pub fn page_lookups(services: &Services) -> PageLookups {
     PageLookups {
         settings: services.settings.clone(),
         db: services.db.clone(),
+        secrets: services.secrets.clone(),
         releases: release_service(services),
         packages: package_installer(&services.settings),
     }
@@ -785,11 +789,11 @@ impl NewProjectLookups for PageLookups {
     }
 
     fn secrets(&self, settings: &Settings) -> PageSecrets {
-        use dnnm_system::secrets::{CredentialStore, names, unprotect};
+        use dnnm_system::secrets::{names, unprotect};
         let sa = settings.get(dnnm_system::secrets::SA_PASSWORD_KEY).unwrap_or_default();
         PageSecrets {
-            default_host_password: CredentialStore.read(names::DEFAULT_HOST_PASSWORD),
-            database_server_password: CredentialStore.read(names::DATABASE_SERVER_PASSWORD),
+            default_host_password: self.secrets.read(names::DEFAULT_HOST_PASSWORD),
+            database_server_password: self.secrets.read(names::DATABASE_SERVER_PASSWORD),
             // One that can't be decrypted is the settings' error, said where they are: the page starts without it.
             sa_password: unprotect(sa).unwrap_or_default(),
         }

@@ -7,9 +7,9 @@ pub mod focus;
 pub mod icons;
 pub mod keys;
 pub mod menu;
-pub mod shapes;
 pub mod scale;
 pub mod selection;
+pub mod shapes;
 pub mod spacing;
 pub mod text_edit;
 pub mod text_input;
@@ -17,12 +17,15 @@ pub mod theme;
 
 use std::time::Duration;
 
-use gpui::{Animation, AnimationExt, AnyView, App, ClickEvent, Div, ElementId, FontWeight, Hsla, Pixels, SharedString, Stateful, Transformation, Window, div, percentage, prelude::*};
+use gpui::{
+    Animation, AnimationExt, AnyView, App, ClickEvent, Div, ElementId, FontWeight, Hsla, Pixels, SharedString,
+    Stateful, Transformation, Window, div, percentage, prelude::*,
+};
 
-pub use crate::scale::{px, set_ui_scale, ui_scale};
-pub use crate::icons::{Icon, IconSize};
-pub use crate::spacing::Pad;
 pub use crate::focus::{focusable, focusable_bare, focusable_ring};
+pub use crate::icons::{Icon, IconSize};
+pub use crate::scale::{px, set_ui_scale, ui_scale};
+pub use crate::spacing::Pad;
 use crate::theme::Theme;
 
 /// An icon of [`icons::Icon`] at the standard size ([`IconSize::Medium`]), stroked 1 px, centred in a box 2 px larger
@@ -59,11 +62,7 @@ pub fn fade_in<E: IntoElement + Styled + 'static>(element: E, id: impl Into<Elem
         return element.into_any_element();
     }
     element
-        .with_animation(
-            id,
-            Animation::new(MOTION).with_easing(motion_easing),
-            |el, t| el.opacity(t),
-        )
+        .with_animation(id, Animation::new(MOTION).with_easing(motion_easing), |el, t| el.opacity(t))
         .into_any_element()
 }
 
@@ -197,8 +196,11 @@ impl Render for Tooltip {
         // The first frame, its size not known yet, it is laid out but not seen: `anchored` keeps whatever it holds
         // inside the window, so a place off-screen showed it at the top left for a frame.
         let (origin, card) = match size.get() {
-            Some(size) => (tip_origin(of, size, window.viewport_size(), place), card),
-            None => (gpui::point(px(0.0), px(0.0)), card.invisible()),
+            // Nor when something opened over its element: GPUI keeps the tooltip of an element that was covered.
+            Some(size) if self.at.as_ref().is_some_and(|(anchor, _)| !anchor.is_covered()) => {
+                (tip_origin(of, size, window.viewport_size(), place), card)
+            }
+            _ => (gpui::point(px(0.0), px(0.0)), card.invisible()),
         };
         gpui::anchored()
             .position_mode(gpui::AnchoredPositionMode::Window)
@@ -229,13 +231,29 @@ impl<E: ParentElement + StatefulInteractiveElement + Sized> Tip for E {}
 /// Where an element was last drawn, in window coordinates - a button, so what it opens (a menu, a list, a popup)
 /// lines up with it instead of with the mouse. Cheap to clone: every clone shares the place.
 #[derive(Clone, Default)]
-pub struct Anchor(std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>>);
+pub struct Anchor(
+    std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>>,
+    /// The layer (a dialog, a menu…) it was drawn in.
+    std::rc::Rc<std::cell::RefCell<Option<gpui::WeakFocusHandle>>>,
+);
 
 impl Anchor {
     /// Put as a child of the element to follow: an invisible layer over it that records its bounds as it is drawn.
     pub fn measure(&self) -> impl IntoElement {
-        let cell = self.0.clone();
-        gpui::canvas(move |bounds, _, _| cell.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()
+        let (cell, layer) = (self.0.clone(), self.1.clone());
+        gpui::canvas(
+            move |bounds, _, _| cell.set(Some(bounds)),
+            move |_, _, _, _| {
+                layer.replace(focus::layer_drawn());
+            },
+        )
+        .absolute()
+        .inset_0()
+    }
+
+    /// Whether a layer opened over it since it was drawn.
+    fn is_covered(&self) -> bool {
+        focus::covered(self.1.borrow().as_ref())
     }
 
     pub fn bounds(&self) -> Option<gpui::Bounds<Pixels>> {
@@ -312,7 +330,9 @@ pub fn line_icon(glyph: Icon, size: IconSize, color: Hsla, cx: &App) -> Div {
         .w(px(size.pixels() + 2.0))
         // An invisible character: the box takes the height of one line of the text around it.
         .child("\u{200B}")
-        .child(div().absolute().inset_0().flex().items_center().justify_center().child(icon_sized(glyph, size, color, cx)))
+        .child(
+            div().absolute().inset_0().flex().items_center().justify_center().child(icon_sized(glyph, size, color, cx)),
+        )
 }
 
 /// An explanation kept out of the way: a small muted info icon beside a title or label, its text in a tooltip.
@@ -389,7 +409,9 @@ pub fn scrollbar(handle: &gpui::ScrollHandle, cx: &App) -> impl IntoElement {
             let hovered = hitbox.is_hovered(window);
             let width = if hovered || dragging { px(8.0) } else { px(6.0) };
             let thumb = gpui::Bounds::new(gpui::point(track.right() - width - px(2.0), top), gpui::size(width, length));
-            window.paint_quad(gpui::fill(thumb, if hovered || dragging { active } else { rest }).corner_radii(width / 2.0));
+            window.paint_quad(
+                gpui::fill(thumb, if hovered || dragging { active } else { rest }).corner_radii(width / 2.0),
+            );
             window.set_cursor_style(gpui::CursorStyle::Arrow, &hitbox);
 
             // Drawn again when the mouse comes onto the strip or leaves it.
@@ -404,7 +426,10 @@ pub fn scrollbar(handle: &gpui::ScrollHandle, cx: &App) -> impl IntoElement {
             window.on_mouse_event({
                 let handle = handle.clone();
                 move |e: &gpui::MouseDownEvent, phase, window, cx| {
-                    if phase != gpui::DispatchPhase::Bubble || e.button != gpui::MouseButton::Left || !hitbox.is_hovered(window) {
+                    if phase != gpui::DispatchPhase::Bubble
+                        || e.button != gpui::MouseButton::Left
+                        || !hitbox.is_hovered(window)
+                    {
                         return;
                     }
                     let on_thumb = e.position.y >= thumb.top() && e.position.y <= thumb.bottom();
@@ -492,7 +517,12 @@ pub fn one_line(text: impl IntoElement) -> Div {
 
 /// A title or label with its explanation as an [`info_tip`] beside it.
 pub fn with_tip(title: impl IntoElement, id: impl Into<ElementId>, tip: impl Into<SharedString>, cx: &App) -> Div {
-    div().flex().items_center().gap(px(icons::LABEL_GAP)).child(title).child(info_tip(id, tip, cx))
+    div()
+        .flex()
+        .items_center()
+        .gap(px(icons::LABEL_GAP))
+        .child(title)
+        .child(div().flex_none().child(info_tip(id, tip, cx)))
 }
 
 /// [`with_tip`] beside text `text_size` big - a page's title -, the ⓘ in the middle of its letters.
@@ -504,7 +534,12 @@ pub fn with_tip_sized(
     cx: &App,
 ) -> Div {
     let drop = info_tip_drop(text_size);
-    div().flex().items_center().gap(px(icons::LABEL_GAP)).child(title).child(info_tip_lowered(id, tip, drop, cx))
+    div()
+        .flex()
+        .items_center()
+        .gap(px(icons::LABEL_GAP))
+        .child(div().min_w_0().child(title))
+        .child(div().flex_none().child(info_tip_lowered(id, tip, drop, cx)))
 }
 
 /// How a button looks: the default (secondary), Primary (accent) or Danger (red - it deletes or stops something).
@@ -561,13 +596,7 @@ pub fn button(
 
 /// An icon button (`IconButton`): 28 × 28, transparent until hovered; a third of its strength when disabled. Reachable
 /// with Tab while enabled ([`focus::focusable_bare`]).
-pub fn icon_button(
-    id: impl Into<ElementId>,
-    glyph: Icon,
-    color: Hsla,
-    enabled: bool,
-    cx: &App,
-) -> Stateful<Div> {
+pub fn icon_button(id: impl Into<ElementId>, glyph: Icon, color: Hsla, enabled: bool, cx: &App) -> Stateful<Div> {
     icon_button_sized(id, glyph, IconSize::Medium, color, enabled, cx)
 }
 

@@ -13,11 +13,11 @@ use std::sync::Arc;
 
 use dnnm_application::source_control::diff::{Line, RowKind, SideBySide, side_by_side, word_changes};
 use dnnm_application::source_control::highlight::{Token, highlight, language_of};
-use dnnm_ui::{Pad, px};
 use dnnm_ui::theme::Theme;
+use dnnm_ui::{Pad, px};
 use gpui::{
-    AnyElement, App, AppContext, Bounds, ClickEvent, CursorStyle, Hsla, HighlightStyle, Pixels, ScrollStrategy, SharedString,
-    Stateful, StyledText, UniformListScrollHandle, canvas, div, prelude::*, relative, uniform_list,
+    AnyElement, App, AppContext, Bounds, ClickEvent, CursorStyle, HighlightStyle, Hsla, Pixels, ScrollStrategy,
+    SharedString, Stateful, StyledText, UniformListScrollHandle, canvas, div, prelude::*, relative, uniform_list,
 };
 
 /// Each line's coloured pieces (index: line number - 1).
@@ -85,7 +85,12 @@ impl OneFile {
         let lines: Vec<&str> = text.lines().collect();
         let spans = highlight(language_of(path), &lines);
         let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
-        Self { lines: Arc::new(lines.into_iter().map(str::to_string).collect()), spans: Arc::new(spans), server, widest }
+        Self {
+            lines: Arc::new(lines.into_iter().map(str::to_string).collect()),
+            spans: Arc::new(spans),
+            server,
+            widest,
+        }
     }
 }
 
@@ -186,7 +191,14 @@ fn hbar(left: bool, x: Pixels, half: Pixels, widest: usize, layout: &Layout, cx:
             .items_center()
             .cursor_pointer()
             .on_drag(HScrollDrag { left }, |_, _, _, cx| cx.new(|_| gpui::EmptyView))
-            .child(div().w_full().h(px(6.0)).rounded(px(3.0)).bg(c.scroll_thumb).hover(move |s| s.bg(c.scroll_thumb_hover)))
+            .child(
+                div()
+                    .w_full()
+                    .h(px(6.0))
+                    .rounded(px(3.0))
+                    .bg(c.scroll_thumb)
+                    .hover(move |s| s.bg(c.scroll_thumb_hover)),
+            )
             .into_any_element(),
     )
 }
@@ -194,14 +206,23 @@ fn hbar(left: bool, x: Pixels, half: Pixels, widest: usize, layout: &Layout, cx:
 /// The labels over the halves, the rows, the line between the halves (dragged with [`SplitDrag`]) and the sideways
 /// scroll bars, in `area` - the page's element, with its scroll and drag listeners. `widest`: each half's widest
 /// line in characters (one half: a file only one side has).
-fn split_area(area: Stateful<gpui::Div>, list: AnyElement, widest: (usize, Option<usize>), layout: &Layout, cx: &App) -> AnyElement {
+fn split_area(
+    area: Stateful<gpui::Div>,
+    list: AnyElement,
+    widest: (usize, Option<usize>),
+    layout: &Layout,
+    cx: &App,
+) -> AnyElement {
     let c = Theme::get(cx).colors;
     let two = widest.1.is_some();
     let split = if two { layout.split } else { 1.0 };
     let (left_w, right_w) = halves(layout.bounds.get().size.width, split);
     let bounds = layout.bounds.clone();
     let label = |text: String| {
-        div().min_w_0().pad(px(3.0), px(12.0)).child(div().overflow_hidden().text_ellipsis().whitespace_nowrap().child(text))
+        div()
+            .min_w_0()
+            .pad(px(3.0), px(12.0))
+            .child(div().overflow_hidden().text_ellipsis().whitespace_nowrap().child(text))
     };
     let labels = div()
         .flex()
@@ -290,7 +311,10 @@ pub fn side_by_side_view(
                             .child(number(line.map(|l| l.number), c.text_muted))
                             .children(line.map(|l| {
                                 let words = words.get(&l.number).map(Vec::as_slice).unwrap_or_default();
-                                code(scroll_x, code_line(&l.text, spans.get(l.number - 1).map(Vec::as_slice), words, word_bg, cx))
+                                code(
+                                    scroll_x,
+                                    code_line(&l.text, spans.get(l.number - 1).map(Vec::as_slice), words, word_bg, cx),
+                                )
                             }))
                     };
                     div()
@@ -302,7 +326,11 @@ pub fn side_by_side_view(
                                 .w(relative(split))
                                 .flex_none(),
                         )
-                        .child(half(row.right.as_ref(), right_bg, &right, &right_words, c.diff_added_text_bg).flex_1().min_w_0())
+                        .child(
+                            half(row.right.as_ref(), right_bg, &right, &right_words, c.diff_added_text_bg)
+                                .flex_1()
+                                .min_w_0(),
+                        )
                 })
                 .collect()
         }
@@ -333,11 +361,10 @@ pub fn one_file_view(
         let c = Theme::get(cx).colors;
         range
             .map(|i| {
-                div()
-                    .flex()
-                    .w_full()
-                    .child(number(Some(i + 1), c.text_muted))
-                    .child(code(scroll_x, code_line(&lines[i], spans.get(i).map(Vec::as_slice), &[], c.diff_added_text_bg, cx)))
+                div().flex().w_full().child(number(Some(i + 1), c.text_muted)).child(code(
+                    scroll_x,
+                    code_line(&lines[i], spans.get(i).map(Vec::as_slice), &[], c.diff_added_text_bg, cx),
+                ))
             })
             .collect()
     })
@@ -392,8 +419,8 @@ fn with_ruler(
     let c = Theme::get(cx).colors;
     let ruler_width = 14.0;
     let total = rows.max(1) as f32;
-    let ruler = div().id(id).absolute().top_0().bottom_0().right_0().w(px(ruler_width)).children(marks.into_iter().enumerate().map(
-        |(k, m)| {
+    let ruler = div().id(id).absolute().top_0().bottom_0().right_0().w(px(ruler_width)).children(
+        marks.into_iter().enumerate().map(|(k, m)| {
             let scroll = scroll.clone();
             div()
                 .id(SharedString::from(format!("{id}-{k}")))
@@ -410,13 +437,19 @@ fn with_ruler(
                     window.refresh();
                 })
                 .bg(if m.left { c.diff_ruler_removed } else { c.diff_ruler_added })
-        },
-    ));
+        }),
+    );
     div()
         .relative()
         .size_full()
         // The text stops short of the ruler.
-        .child(div().size_full().flex().child(div().flex_1().min_w_0().h_full().child(list)).child(div().w(px(ruler_width)).flex_none()))
+        .child(
+            div()
+                .size_full()
+                .flex()
+                .child(div().flex_1().min_w_0().h_full().child(list))
+                .child(div().w(px(ruler_width)).flex_none()),
+        )
         .child(ruler)
         .child(dnnm_ui::scrollbar(&scroll.0.borrow().base_handle, cx))
         .into_any_element()
@@ -424,7 +457,13 @@ fn with_ruler(
 
 /// A line of code with its syntax colours (pieces from [`highlight`]; none: plain) and, behind them, the words that
 /// differ marked in `word_bg`.
-pub fn code_line(text: &str, spans: Option<&[(Range<usize>, Token)]>, words: &[Range<usize>], word_bg: Hsla, cx: &App) -> StyledText {
+pub fn code_line(
+    text: &str,
+    spans: Option<&[(Range<usize>, Token)]>,
+    words: &[Range<usize>],
+    word_bg: Hsla,
+    cx: &App,
+) -> StyledText {
     let c = Theme::get(cx).colors;
     let color = |token: Token| match token {
         Token::Keyword => c.syntax_keyword,
@@ -434,12 +473,15 @@ pub fn code_line(text: &str, spans: Option<&[(Range<usize>, Token)]>, words: &[R
         Token::Tag => c.syntax_tag,
         Token::Attribute => c.syntax_attribute,
     };
-    let valid = |r: &Range<usize>| r.start < r.end && r.end <= text.len() && text.is_char_boundary(r.start) && text.is_char_boundary(r.end);
+    let valid = |r: &Range<usize>| {
+        r.start < r.end && r.end <= text.len() && text.is_char_boundary(r.start) && text.is_char_boundary(r.end)
+    };
     let spans: Vec<&(Range<usize>, Token)> = spans.unwrap_or_default().iter().filter(|(r, _)| valid(r)).collect();
     let words: Vec<&Range<usize>> = words.iter().filter(|r| valid(r)).collect();
     // GPUI's runs are in order and don't overlap: cut the line where any piece starts or ends, and give each cut its
     // colour and its background.
-    let mut cuts: Vec<usize> = spans.iter().flat_map(|(r, _)| [r.start, r.end]).chain(words.iter().flat_map(|r| [r.start, r.end])).collect();
+    let mut cuts: Vec<usize> =
+        spans.iter().flat_map(|(r, _)| [r.start, r.end]).chain(words.iter().flat_map(|r| [r.start, r.end])).collect();
     cuts.sort_unstable();
     cuts.dedup();
     let highlights: Vec<(Range<usize>, HighlightStyle)> = cuts
@@ -448,7 +490,8 @@ pub fn code_line(text: &str, spans: Option<&[(Range<usize>, Token)]>, words: &[R
             let (a, b) = (w[0], w[1]);
             let fg = spans.iter().find(|(r, _)| r.start <= a && b <= r.end).map(|(_, t)| color(*t));
             let bg = words.iter().any(|r| r.start <= a && b <= r.end).then_some(word_bg);
-            (fg.is_some() || bg.is_some()).then(|| (a..b, HighlightStyle { color: fg, background_color: bg, ..Default::default() }))
+            (fg.is_some() || bg.is_some())
+                .then(|| (a..b, HighlightStyle { color: fg, background_color: bg, ..Default::default() }))
         })
         .collect();
     StyledText::new(SharedString::from(text.to_string())).with_highlights(highlights)

@@ -82,7 +82,9 @@ fn site(server: roxmltree::Node) -> Result<Site, String> {
         FZ_FTP | FZ_FTPES => Protocol::Ftps,
         FZ_SFTP => Protocol::Sftp,
         FZ_INSECURE_FTP => Protocol::Ftp,
-        FZ_FTPS_IMPLICIT => return Err(format!("{shown}: implicit FTP over TLS isn't supported - use explicit TLS or SFTP.")),
+        FZ_FTPS_IMPLICIT => {
+            return Err(format!("{shown}: implicit FTP over TLS isn't supported - use explicit TLS or SFTP."));
+        }
         _ => return Err(format!("{shown}: its protocol isn't FTP, FTPS or SFTP.")),
     };
     let port = number(server, "Port")
@@ -145,7 +147,9 @@ fn password(server: roxmltree::Node) -> (Option<String>, Option<String>) {
             Some(plain) => (Some(plain), None),
             None => (None, Some("its password couldn't be read".into())),
         },
-        Some("crypt") => (None, Some("its password is protected by FileZilla's master password - type it in the server".into())),
+        Some("crypt") => {
+            (None, Some("its password is protected by FileZilla's master password - type it in the server".into()))
+        }
         // FileZilla before 3.x kept it as it is.
         None => (Some(value.to_string()), None),
         Some(_) => (None, Some("its password is stored in a way DNN Manager can't read".into())),
@@ -206,7 +210,9 @@ fn escape(text: &str) -> String {
 
 /// A FileZilla file with these servers, each with its password when one is given.
 pub fn write(servers: &[(Environment, Option<String>)]) -> String {
-    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<FileZilla3 version=\"3.66.0\">\r\n  <Servers>\r\n");
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<FileZilla3 version=\"3.66.0\">\r\n  <Servers>\r\n",
+    );
     for (env, password) in servers {
         let protocol = match env.protocol {
             Protocol::Sftp => FZ_SFTP,
@@ -271,7 +277,10 @@ mod tests {
             user: "deploy".into(),
             auth: Auth::Password,
             remote_root: "/site/wwwroot".into(),
-            mappings: vec![Mapping { local: "DesktopModules/Shop".into(), remote: "/site/wwwroot/DesktopModules/Shop".into() }],
+            mappings: vec![Mapping {
+                local: "DesktopModules/Shop".into(),
+                remote: "/site/wwwroot/DesktopModules/Shop".into(),
+            }],
             ignore: vec!["*.pdb".into()],
             protected: vec!["robots.txt".into()],
             backup_remote: false,
@@ -336,7 +345,10 @@ mod tests {
         let read = read(xml).unwrap();
         assert_eq!(read.sites.len(), 3);
         let example = &read.sites[0];
-        assert_eq!((example.env.protocol, example.env.port, example.password.as_deref()), (Protocol::Ftps, 21, Some("pass")));
+        assert_eq!(
+            (example.env.protocol, example.env.port, example.password.as_deref()),
+            (Protocol::Ftps, 21, Some("pass"))
+        );
         assert_eq!(example.env.remote_root, "/site/wwwroot");
         assert!(example.env.backup_remote, "on unless the file says otherwise");
         let client = &read.sites[1];

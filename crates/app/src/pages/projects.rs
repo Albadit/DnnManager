@@ -6,19 +6,35 @@ use dnnm_ui::px;
 use dnnm_ui::{Icon, IconSize};
 use std::collections::HashSet;
 
-use gpui::{KeyBinding, actions, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, MouseButton, SharedString, Subscription, TextRun, Window, div, prelude::*};
+use gpui::{
+    ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, KeyBinding, MouseButton, SharedString,
+    Subscription, TextRun, Window, actions, div, prelude::*,
+};
 
 use dnnm_application::iis::IisServerState;
 use dnnm_application::project::{NONE, ProjectState, SiteRunState, view};
 use dnnm_application::use_cases::SiteAction;
-use dnnm_infrastructure::shell;
+use dnnm_wiring::desktop as shell;
 
 use super::columns::{Column, SortBy, compare};
 use super::project_view::{ProjectView, ProjectViewAction, ProjectViewClosed, ProjectViewMenu};
 use crate::store::{Connection, Store, ToastKind};
-use dnnm_ui::theme::Theme;
 use dnnm_ui::text_input::{TextChanged, TextInput};
+use dnnm_ui::theme::Theme;
 use dnnm_ui::{self as ui, Pad, Tip};
+
+/// Tells the list how many rows there are, keeping its place. The first rows start it at the top: GPUI takes rows put in
+/// where it is for rows above it, and would open at the end.
+fn set_row_count(list: &gpui::ListState, count: usize) {
+    let known = list.item_count();
+    if known == 0 {
+        list.reset(count);
+    } else if known < count {
+        list.splice(known..known, count - known);
+    } else if count < known {
+        list.splice(count..known, 0);
+    }
+}
 
 /// How the table's columns lie: which are shown, their widths, and how far the middle is scrolled sideways.
 #[derive(Clone, Copy)]
@@ -33,15 +49,15 @@ struct TableLayout<'a> {
 /// The "Open with…" submenu from what was found: editors, then each SSMS with its two entries under its name (WPF
 /// nests them one level deeper; the menu here opens one level).
 fn open_with_items(
-    entries: &[dnnm_openwith::OpenWithEntry],
+    entries: &[dnnm_wiring::open_with::OpenWithEntry],
     project: &str,
     dir: &std::path::Path,
     tip: Option<&str>,
     weak: &gpui::WeakEntity<ProjectsPage>,
 ) -> Vec<dnnm_ui::menu::MenuItem> {
-    use dnnm_openwith::EntryKind;
     use dnnm_ui::menu::MenuItem;
-    let item = |entry: &dnnm_openwith::OpenWithEntry| {
+    use dnnm_wiring::open_with::EntryKind;
+    let item = |entry: &dnnm_wiring::open_with::OpenWithEntry| {
         let (weak, request) = (
             weak.clone(),
             dnnm_wiring::open_with::OpenWithRequest {
@@ -82,11 +98,13 @@ fn open_with_items(
 /// Pulses while a ping is under way (`FLAME_PULSE`), with animations on.
 fn flame_icon(
     id: impl Into<gpui::ElementId>,
-    look: dnnm_keepwarm::view::KeepWarmLook,
+    look: dnnm_wiring::keep_warm::view::KeepWarmLook,
     muted: Hsla,
     cx: &gpui::App,
 ) -> gpui::AnyElement {
-    use dnnm_keepwarm::view::{FLAME_DOT_OVERHANG, FLAME_DOT_SIZE, FLAME_PULSE, FLAME_SIZE, FlameBrush, flame, flame_width};
+    use dnnm_wiring::keep_warm::view::{
+        FLAME_DOT_OVERHANG, FLAME_DOT_SIZE, FLAME_PULSE, FLAME_SIZE, FlameBrush, flame, flame_width,
+    };
     let theme = Theme::get(cx);
     let style = flame(look);
     let color = match style.brush {
@@ -270,8 +288,12 @@ pub struct ProjectsPage {
     /// The right-click menu, while it is open.
     menu: Option<dnnm_ui::menu::ContextMenu>,
     table_focus: FocusHandle,
+    /// The rows drawn and their scroll: the arrow keys keep the selected row in view.
+    rows_list: gpui::ListState,
     /// How far the middle columns are scrolled sideways; the frozen columns and Actions stay put.
     h_offset: f32,
+    /// Where the middle columns are in the window, measured as the table is laid out.
+    middle: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     /// The middle columns' visible width, measured as the table is laid out.
     view_width: f32,
     /// A drag of the horizontal scrollbar's thumb: where the mouse and the offset were when it began.
@@ -291,6 +313,7 @@ impl ProjectsPage {
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.subscribe(&search, |this, _, e: &TextChanged, cx| {
                 this.query = e.0.trim().to_lowercase();
+                this.rows_list.scroll_to(gpui::ListOffset::default()); // what is found starts at the top
                 cx.notify();
             }),
         ];
@@ -312,7 +335,9 @@ impl ProjectsPage {
             // One tab stop for the whole table: the arrows, Enter, F5… work its rows (`bind_keys`); the controls in
             // the rows are left out of Tab's way (`tab_stop(false)` in `render_row`).
             table_focus: cx.focus_handle().tab_stop(true),
+            rows_list: gpui::ListState::new(0, gpui::ListAlignment::Top, px(400.0)),
             h_offset: 0.0,
+            middle: Default::default(),
             view_width: 0.0,
             thumb_drag: None,
             drag_content_width: 0.0,
@@ -414,7 +439,7 @@ impl ProjectsPage {
     /// The Details as they were left: the project, on its tab.
     pub fn restore_details(&mut self, name: &str, tab: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         self.open_details(name, window, cx);
-        let tab = dnnm_diagnostics::TabKind::ALL.into_iter().find(|k| Some(k.title()) == tab);
+        let tab = dnnm_wiring::details::TabKind::ALL.into_iter().find(|k| Some(k.title()) == tab);
         if let (Some(tab), Some(view)) = (tab, self.details.clone()) {
             view.update(cx, |v, cx| v.set_tab(tab, cx));
         }
@@ -459,6 +484,7 @@ impl ProjectsPage {
             Some(i) => (i as isize + by).clamp(0, rows.len() as isize - 1) as usize,
         };
         self.selected = Some(rows[next].name.clone());
+        self.rows_list.scroll_to_reveal_item(next);
         cx.notify();
     }
 
@@ -497,7 +523,8 @@ impl ProjectsPage {
             );
         }
         if matches!(state, SiteRunState::Running | SiteRunState::Starting) {
-            items.push(MenuItem::new("Stop", control(SiteAction::Stop)).enabled(idle && state == SiteRunState::Running));
+            items
+                .push(MenuItem::new("Stop", control(SiteAction::Stop)).enabled(idle && state == SiteRunState::Running));
             items.push(
                 MenuItem::new("Restart", control(SiteAction::Restart)).enabled(idle && state == SiteRunState::Running),
             );
@@ -507,23 +534,26 @@ impl ProjectsPage {
         {
             let (weak, name) = (weak.clone(), name.to_string());
             items.push(
-                MenuItem::new(dnnm_keepwarm::view::action(on), move |_, cx| {
+                MenuItem::new(dnnm_wiring::keep_warm::view::action(on), move |_, cx| {
                     let _ = weak.update(cx, |this, cx| {
                         let name = name.clone();
                         this.store.update(cx, |s, cx| s.set_keep_warm(&[name], !on, cx));
                     });
                 })
-                .enabled(dnnm_keepwarm::view::can_toggle(on, has_url))
+                .enabled(dnnm_wiring::keep_warm::view::can_toggle(on, has_url))
                 .tooltip(if on {
                     Some(status.text.to_string())
                 } else {
-                    dnnm_keepwarm::view::unavailable(on, has_url).map(str::to_string)
+                    dnnm_wiring::keep_warm::view::unavailable(on, has_url).map(str::to_string)
                 }),
             );
         }
         items.push(MenuItem::Separator);
         // "Open with…": filled when the editors and SSMS have been looked for (off the UI thread).
-        items.push(MenuItem::submenu(dnnm_wiring::open_with::OPEN_WITH, vec![MenuItem::note(dnnm_wiring::open_with::READING)]));
+        items.push(MenuItem::submenu(
+            dnnm_wiring::open_with::OPEN_WITH,
+            vec![MenuItem::note(dnnm_wiring::open_with::READING)],
+        ));
         let open_with_index = items.len() - 1;
         items.push(MenuItem::Separator);
         {
@@ -633,14 +663,18 @@ impl ProjectsPage {
             ],
         ));
         // Restore backup ▸: the complete backups, newest first - read off the UI thread, "Reading…" until then.
-        items.push(MenuItem::submenu(texts::RESTORE_BACKUP, vec![MenuItem::note(texts::READING)]).enabled(p.directory.is_dir()));
+        items.push(
+            MenuItem::submenu(texts::RESTORE_BACKUP, vec![MenuItem::note(texts::READING)])
+                .enabled(p.directory.is_dir()),
+        );
         let restore_index = items.len() - 1;
         {
             let (weak, name) = (weak.clone(), name.to_string());
             items.push(
                 MenuItem::new(dnnm_wiring::remove_project::REMOVE_MENU_ITEM, move |_, cx| {
                     let name = name.clone();
-                    let _ = weak.update(cx, |this, cx| this.store.update(cx, |s, cx| s.remove_projects(vec![name], cx)));
+                    let _ =
+                        weak.update(cx, |this, cx| this.store.update(cx, |s, cx| s.remove_projects(vec![name], cx)));
                 })
                 .enabled(idle),
             );
@@ -798,14 +832,14 @@ impl Render for ProjectsPage {
         let c = theme.colors;
         let store = self.store.read(cx);
         let all_count = store.projects.len();
-        let rows = self.visible(&store.projects);
+        let rows = std::rc::Rc::new(self.visible(&store.projects));
         let busy = store.is_busy();
         let pending = store.pending.clone();
         let connection = store.connection.clone();
         let query_text = self.search.read(cx).text().trim().to_string();
         let overlay = self.overlay(store, rows.len(), &query_text);
         let columns = self.columns(cx);
-        let widths = Widths::measure(window, &theme, &rows, &columns);
+        let widths = std::rc::Rc::new(Widths::measure(window, &theme, &rows, &columns));
         // Ticks of rows that went (removed, filtered away) don't count.
         self.checked.retain(|n| rows.iter().any(|p| &p.name == n));
         let checked_rows: Vec<&ProjectState> = rows.iter().filter(|p| self.checked.contains(&p.name)).collect();
@@ -817,21 +851,17 @@ impl Render for ProjectsPage {
             .justify_between()
             .pad(px(12.0), px(0.0))
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.0))
-                    .child(ui::with_tip_sized(
-                        div()
-                            .text_size(theme.text.display)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(c.text_primary)
-                            .child("Projects"),
-                        theme.text.display,
-                        "projects-about",
-                        "Every DNN website in IIS - its state, bindings, DNN install and database.",
-                        cx,
-                    )),
+                div().flex().flex_col().gap(px(4.0)).child(ui::with_tip_sized(
+                    div()
+                        .text_size(theme.text.display)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(c.text_primary)
+                        .child("Projects"),
+                    theme.text.display,
+                    "projects-about",
+                    "Every DNN website in IIS - its state, bindings, DNN install and database.",
+                    cx,
+                )),
             )
             .when_some(
                 match &connection {
@@ -934,7 +964,7 @@ impl Render for ProjectsPage {
                         .rounded(px(3.0))
                         .when(all_warm || with_url, |d| d.cursor_pointer().hover(move |s| s.bg(c.hover_bg)))
                         .when(all_warm || with_url, |d| ui::focusable_bare(d, cx))
-                        .tip(dnnm_keepwarm::view::bulk_tooltip(all_warm))
+                        .tip(dnnm_wiring::keep_warm::view::bulk_tooltip(all_warm))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             let names = names.clone();
                             this.store.update(cx, |s, cx| s.set_keep_warm(&names, !all_warm, cx));
@@ -942,9 +972,9 @@ impl Render for ProjectsPage {
                         .child(flame_icon(
                             "bulk-flame",
                             if all_warm {
-                                dnnm_keepwarm::view::KeepWarmLook::Warm
+                                dnnm_wiring::keep_warm::view::KeepWarmLook::Warm
                             } else {
-                                dnnm_keepwarm::view::KeepWarmLook::Off
+                                dnnm_wiring::keep_warm::view::KeepWarmLook::Off
                             },
                             c.text_primary,
                             cx,
@@ -1007,7 +1037,11 @@ impl Render for ProjectsPage {
         let only_running = self.only_running;
         let toolbar = div()
             .relative()
-            .children(self.tour_targets.as_ref().map(|t| dnnm_dialogs::tour::target(dnnm_dialogs::tour::TourPart::ProjectsToolbar, t)))
+            .children(
+                self.tour_targets
+                    .as_ref()
+                    .map(|t| dnnm_dialogs::tour::target(dnnm_dialogs::tour::TourPart::ProjectsToolbar, t)),
+            )
             .flex()
             .items_center()
             .justify_between()
@@ -1024,8 +1058,8 @@ impl Render for ProjectsPage {
                             .child(
                                 div()
                                     .id("search")
-                            .flex()
-                            .items_center()
+                                    .flex()
+                                    .items_center()
                                     .gap(px(6.0))
                                     .w(px(280.0))
                                     .h(theme.metrics.search_height)
@@ -1077,7 +1111,9 @@ impl Render for ProjectsPage {
                     .when(by.is_some(), |d| d.cursor_pointer().hover(move |s| s.bg(c.hover_bg)))
                     .when(by.is_some(), |d| ui::focusable_bare(d, cx))
                     .child(label)
-                    .when_some(by.and_then(sort_mark), |d, glyph| d.child(ui::icon_sized(glyph, IconSize::Small, c.text_muted, cx)))
+                    .when_some(by.and_then(sort_mark), |d, glyph| {
+                        d.child(ui::icon_sized(glyph, IconSize::Small, c.text_muted, cx))
+                    })
             };
         let mut header_row = div()
             .flex()
@@ -1133,8 +1169,10 @@ impl Render for ProjectsPage {
         }
         // The middle's visible width, measured here, decides how far it can scroll.
         let page = cx.entity().downgrade();
+        let middle = self.middle.clone();
         let measure = gpui::canvas(
             move |bounds, _, cx| {
+                middle.set(bounds);
                 let width = bounds.size.width / px(1.0);
                 let changed = page
                     .update(cx, |this, _| {
@@ -1156,7 +1194,24 @@ impl Render for ProjectsPage {
         .absolute()
         .size_full();
         header_row = header_row
-            .child(div().relative().flex_1().min_w_0().overflow_hidden().child(measure).child(header_middle))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    // Tab on a header scrolled out of sight brings its column into view.
+                    .on_action(cx.listener(|this, _: &ui::focus::RevealFocused, _, cx| {
+                        let by = ui::focus::reveal_in(this.middle.get()).x / px(1.0);
+                        if by != 0.0 {
+                            this.h_offset -= by; // kept within the columns as it is drawn
+                            cx.notify();
+                        }
+                        cx.propagate();
+                    }))
+                    .child(measure)
+                    .child(header_middle),
+            )
             .child(
                 div()
                     .flex_none()
@@ -1168,15 +1223,26 @@ impl Render for ProjectsPage {
             );
 
         let focus_ring = ui::focus::keyboard_focus(cx) && self.table_focus.is_focused(window);
-        let layout = TableLayout { columns: &columns, widths: &widths, offset, focus_ring };
-        let mut body = div().flex().flex_col().min_w_full();
-        for p in &rows {
-            body = body.child(self.render_row(p, &layout, pending.get(&p.name).cloned(), busy, cx));
-        }
+        // Only the rows in sight are drawn, each at its own height (an expanded one is taller): a frame costs the same
+        // with five sites as with five hundred.
+        set_row_count(&self.rows_list, rows.len());
+        let row = cx.processor({
+            let (rows, columns, widths) = (rows.clone(), columns.clone(), widths.clone());
+            move |this: &mut Self, i: usize, _, cx| {
+                let Some(p) = rows.get(i) else { return div().into_any_element() };
+                let layout = TableLayout { columns: &columns, widths: &widths, offset, focus_ring };
+                this.render_row(p, &layout, pending.get(&p.name).cloned(), busy, cx).into_any_element()
+            }
+        });
+        let body = gpui::list(self.rows_list.clone(), row).flex_1().min_h_0();
 
         let table = div()
             .relative()
-            .children(self.tour_targets.as_ref().map(|t| dnnm_dialogs::tour::target(dnnm_dialogs::tour::TourPart::ProjectsTable, t)))
+            .children(
+                self.tour_targets
+                    .as_ref()
+                    .map(|t| dnnm_dialogs::tour::target(dnnm_dialogs::tour::TourPart::ProjectsTable, t)),
+            )
             .id("projects-table")
             .key_context("ProjectsTable")
             .track_focus(&self.table_focus)
@@ -1191,7 +1257,8 @@ impl Render for ProjectsPage {
                 }
             }))
             .on_action(cx.listener(|this, _: &TickAll, _, cx| {
-                let names: Vec<String> = this.visible(&this.store.read(cx).projects).into_iter().map(|p| p.name).collect();
+                let names: Vec<String> =
+                    this.visible(&this.store.read(cx).projects).into_iter().map(|p| p.name).collect();
                 this.checked.extend(names);
                 cx.notify();
             }))
@@ -1251,7 +1318,12 @@ impl Render for ProjectsPage {
             .min_h_0()
             .rounded(theme.metrics.card_radius)
             .border_1()
-            .border_color(c.card_border)
+            // The keyboard is on the table and no row is chosen yet to show it.
+            .border_color(if focus_ring && !rows.iter().any(|p| Some(&p.name) == self.selected.as_ref()) {
+                c.focus_border
+            } else {
+                c.card_border
+            })
             .bg(c.card_bg)
             .overflow_hidden()
             .on_scroll_wheel(cx.listener(move |this, e: &gpui::ScrollWheelEvent, window, cx| {
@@ -1263,17 +1335,9 @@ impl Render for ProjectsPage {
                     cx.notify();
                 }
             }))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .size_full()
-                    .child(header_row)
-                    .child(div().id("table-y").flex_1().min_h_0().overflow_y_scroll().child(body))
-                    .when(max_offset > 0.0, |d| {
-                        d.child(self.render_h_scrollbar(widths.frozen(), content_width, max_offset, cx))
-                    }),
-            )
+            .child(div().flex().flex_col().size_full().child(header_row).child(body).when(max_offset > 0.0, |d| {
+                d.child(self.render_h_scrollbar(widths.frozen(), content_width, max_offset, cx))
+            }))
             .when_some(overlay, |d, text| {
                 d.child(
                     div().absolute().inset_0().flex().items_center().justify_center().child(
@@ -1419,7 +1483,12 @@ impl ProjectsPage {
                 }
                 cx.notify();
             }))
-            .child(ui::icon_sized(if expanded { Icon::ChevronDown } else { Icon::ChevronRight }, IconSize::Small, c.link_fg, cx));
+            .child(ui::icon_sized(
+                if expanded { Icon::ChevronDown } else { Icon::ChevronRight },
+                IconSize::Small,
+                c.link_fg,
+                cx,
+            ));
 
         let mut line = div()
             .flex()
@@ -1439,23 +1508,21 @@ impl ProjectsPage {
                     .tip(state_text.clone())
                     .child(ui::status_dot(dot_color, filled, px(9.0))),
             )
-            .child(
-                div().flex_none().w(px(widths.name)).pad(px(0.0), px(8.0)).child({
-                    let open = name.clone();
-                    div()
-                        .id(id("name"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(c.link_fg)
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .cursor_pointer()
-                        .hover(|s| s.underline())
-                        .tip("Show everything about this website")
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.open_details(&open, window, cx)))
-                        .child(name.clone())
-                }),
-            );
+            .child(div().flex_none().w(px(widths.name)).pad(px(0.0), px(8.0)).child({
+                let open = name.clone();
+                div()
+                    .id(id("name"))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(c.link_fg)
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .cursor_pointer()
+                    .hover(|s| s.underline())
+                    .tip("Show everything about this website")
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.open_details(&open, window, cx)))
+                    .child(name.clone())
+            }));
 
         let mut middle = div().flex().flex_none().h_full().items_center().relative().left(px(-offset));
         for column in columns {
@@ -1581,10 +1648,10 @@ impl ProjectsPage {
                         let status = self.store.read(cx).keep_warm_status(&name);
                         let on = status.is_on();
                         let has_url = !p.site_url.is_empty();
-                        let can = dnnm_keepwarm::view::can_toggle(on, has_url);
-                        let tip = dnnm_keepwarm::view::unavailable(on, has_url)
+                        let can = dnnm_wiring::keep_warm::view::can_toggle(on, has_url);
+                        let tip = dnnm_wiring::keep_warm::view::unavailable(on, has_url)
                             .map(str::to_string)
-                            .unwrap_or_else(|| format!("{}\n{}", dnnm_keepwarm::view::tip(on), status.text));
+                            .unwrap_or_else(|| format!("{}\n{}", dnnm_wiring::keep_warm::view::tip(on), status.text));
                         let site = name.clone();
                         div()
                             .id(id("keepwarm"))
@@ -1602,7 +1669,7 @@ impl ProjectsPage {
                                     this.store.update(cx, |s, cx| s.set_keep_warm(&[site], !on, cx));
                                 }))
                             })
-                            .child(flame_icon(id("flame"), dnnm_keepwarm::view::look(&status), c.text_muted, cx))
+                            .child(flame_icon(id("flame"), dnnm_wiring::keep_warm::view::look(&status), c.text_muted, cx))
                     })
                     .child(div().w(px(1.0)).h(px(18.0)).bg(c.card_border))
                     .child({
@@ -1629,6 +1696,7 @@ impl ProjectsPage {
             .flex()
             .flex_col()
             .min_w_full()
+            .w_full()
             .border_b_1()
             .border_color(c.grid_line)
             .when_some(row_bg, |d, bg| d.bg(bg))
@@ -1737,14 +1805,20 @@ impl ProjectsPage {
                         .id("menu-backdrop")
                         .absolute()
                         .inset_0()
-                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                            this.menu = None;
-                            cx.notify();
-                        }))
-                        .on_mouse_down(MouseButton::Right, cx.listener(|this, _, _, cx| {
-                            this.menu = None;
-                            cx.notify();
-                        })),
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.menu = None;
+                                cx.notify();
+                            }),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|this, _, _, cx| {
+                                this.menu = None;
+                                cx.notify();
+                            }),
+                        ),
                 )
                 .child(dnnm_ui::menu::render(
                     menu,
@@ -1803,7 +1877,10 @@ impl ProjectsPage {
                     format!("PID {pids}, started {}", view::last_started(p))
                 },
             ),
-            (dnnm_keepwarm::view::DETAILS_LABEL, self.store.read(cx).keep_warm_status(&p.name).text.to_string()),
+            (
+                dnnm_wiring::keep_warm::view::DETAILS_LABEL,
+                self.store.read(cx).keep_warm_status(&p.name).text.to_string(),
+            ),
         ];
         div()
             .flex()
@@ -1903,5 +1980,25 @@ impl ProjectsPage {
             ),
         )
         .with_priority(2)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rows_open_at_the_top_and_keep_their_place() {
+        let list = gpui::ListState::new(0, gpui::ListAlignment::Top, px(0.0));
+        let top = || list.logical_scroll_top().item_ix;
+        set_row_count(&list, 300);
+        assert_eq!((list.item_count(), top()), (300, 0));
+        list.scroll_to(gpui::ListOffset { item_ix: 40, offset_in_item: px(0.0) });
+        set_row_count(&list, 301);
+        set_row_count(&list, 299);
+        assert_eq!((list.item_count(), top()), (299, 40), "a site added or removed further down moves nothing");
+        set_row_count(&list, 0);
+        set_row_count(&list, 5);
+        assert_eq!((list.item_count(), top()), (5, 0), "found nothing, then something");
     }
 }

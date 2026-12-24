@@ -102,7 +102,12 @@ fn a_live_ftps_site_read_only() {
     let (mut lines, yes) = (Lines::default(), Yes::default());
     let mut op = Operation::new(&mut lines, &yes, CancelToken::new());
     let scan = sync::scan(&deps, &env, &mut op).unwrap_or_else(|e| panic!("scan: {e}\n{:#?}", lines.0));
-    println!("1. scan: {} files in {:.1?}; questions: {:?}", scan.entries.len(), started.elapsed(), yes.0.lock().unwrap());
+    println!(
+        "1. scan: {} files in {:.1?}; questions: {:?}",
+        scan.entries.len(),
+        started.elapsed(),
+        yes.0.lock().unwrap()
+    );
     for l in &lines.0 {
         println!("     {l}");
     }
@@ -116,7 +121,8 @@ fn a_live_ftps_site_read_only() {
 
     // 2. One file's facts, straight from the server.
     let mut fs = deps.remote.connect(&env).expect("connect");
-    let probe = scan.entries.iter().find(|e| e.path.eq_ignore_ascii_case("web.config")).or(scan.entries.first()).unwrap();
+    let probe =
+        scan.entries.iter().find(|e| e.path.eq_ignore_ascii_case("web.config")).or(scan.entries.first()).unwrap();
     let meta = fs.stat(&format!("{}/{}", env.remote_root, probe.path)).expect("stat").expect("the file is there");
     println!("2. stat {}: {} bytes, mtime {}", probe.path, meta.size, meta.mtime);
     assert_eq!(Some(meta.size), probe.remote.as_ref().map(|m| m.size));
@@ -135,7 +141,12 @@ fn a_live_ftps_site_read_only() {
     }
     let items: Vec<TransferItem> = small.iter().map(|e| TransferItem::from_entry(e, Action::Download, false)).collect();
     let preview = plan::preview(&env, &items);
-    println!("3. preview: {} to download, {} bytes, refused {:?}", preview.planned.len(), preview.bytes(), preview.refused);
+    println!(
+        "3. preview: {} to download, {} bytes, refused {:?}",
+        preview.planned.len(),
+        preview.bytes(),
+        preview.refused
+    );
     let started = Instant::now();
     let (mut lines, yes) = (Lines::default(), Yes::default());
     let mut op = Operation::new(&mut lines, &yes, CancelToken::new());

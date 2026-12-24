@@ -12,7 +12,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::{App, BorderStyle, Bounds, ClickEvent, Context, Corners, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla, KeyBinding, Pixels, Point, SharedString, Size, Window, actions, canvas, div, fill, point, prelude::*, quad, rgba, size};
+use gpui::{
+    App, BorderStyle, Bounds, ClickEvent, Context, Corners, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla,
+    KeyBinding, Pixels, Point, SharedString, Size, Window, actions, canvas, div, fill, point, prelude::*, quad, rgba,
+    size,
+};
 
 use dnnm_ui::theme::Theme;
 use dnnm_ui::{ButtonKind, Pad, Tip, button, link};

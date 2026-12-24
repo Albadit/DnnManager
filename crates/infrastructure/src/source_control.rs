@@ -365,7 +365,9 @@ impl SourceControlStore {
     pub fn history(&self, env: &str, limit: usize) -> Result<Vec<HistoryLine>, String> {
         let connection = self.open()?;
         let mut statement = connection
-            .prepare("SELECT at, action, path, outcome FROM sc_history WHERE env = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2")
+            .prepare(
+                "SELECT at, action, path, outcome FROM sc_history WHERE env = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2",
+            )
             .map_err(|e| e.to_string())?;
         let rows = statement
             .query_map(params![env, limit as i64], |r| {
@@ -394,7 +396,8 @@ impl SyncState for SourceControlStore {
             .map_err(|e| e.to_string())?;
         let rows = statement
             .query_map([env], |r| {
-                let meta = |size: i64, mtime: i64, hash: Option<String>| FileMeta { size: size.max(0) as u64, mtime, hash };
+                let meta =
+                    |size: i64, mtime: i64, hash: Option<String>| FileMeta { size: size.max(0) as u64, mtime, hash };
                 Ok((
                     r.get::<_, String>(0)?,
                     SyncRecord {
@@ -501,7 +504,9 @@ impl SyncState for SourceControlStore {
         let mut statement =
             connection.prepare("SELECT path, size, mtime FROM sc_listing WHERE env = ?1").map_err(|e| e.to_string())?;
         let rows = statement
-            .query_map([env], |r| Ok((r.get::<_, String>(0)?, FileMeta::new(r.get::<_, i64>(1)?.max(0) as u64, r.get(2)?))))
+            .query_map([env], |r| {
+                Ok((r.get::<_, String>(0)?, FileMeta::new(r.get::<_, i64>(1)?.max(0) as u64, r.get(2)?)))
+            })
             .map_err(|e| e.to_string())?;
         Ok(Some((at, rows.collect::<Result<_, _>>().map_err(|e| e.to_string())?)))
     }
@@ -623,7 +628,9 @@ mod tests {
         store.set_record("shop-prod@blog", "a.css", &record).unwrap();
         store.set_record("shop-prod-2@shop", "a.css", &record).unwrap();
         store.delete_environment("shop-prod").unwrap();
-        assert!(store.records("shop-prod@shop").unwrap().is_empty() && store.records("shop-prod@blog").unwrap().is_empty());
+        assert!(
+            store.records("shop-prod@shop").unwrap().is_empty() && store.records("shop-prod@blog").unwrap().is_empty()
+        );
         assert!(store.history("shop-prod", 5).unwrap().is_empty());
         assert_eq!(store.records("shop-prod-2@shop").unwrap().len(), 1, "another server's records stay");
     }

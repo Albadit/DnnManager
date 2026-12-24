@@ -5,9 +5,13 @@
 use std::path::PathBuf;
 
 use windows::Win32::Foundation::HWND;
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
-use windows::Win32::UI::Shell::{FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
+use windows::Win32::UI::Shell::{
+    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
+};
 use windows::core::{HSTRING, PCWSTR};
 
 /// The kind of file an Open dialog lists: its name in the dialog's type box ("Site archive") and its patterns
@@ -22,7 +26,8 @@ pub struct FileKind {
 /// and returns the file chosen - None when cancelled. It runs on a thread of its own in a single-threaded COM
 /// apartment, as the shell's dialogs need; the caller waits, so call it from a background task, not the UI thread.
 pub fn open_file(owner: isize, title: &str, kind: &FileKind) -> Result<Option<PathBuf>, String> {
-    let (title, name, patterns) = (HSTRING::from(title), HSTRING::from(kind.name.as_str()), HSTRING::from(kind.patterns.as_str()));
+    let (title, name, patterns) =
+        (HSTRING::from(title), HSTRING::from(kind.name.as_str()), HSTRING::from(kind.patterns.as_str()));
     std::thread::spawn(move || {
         // SAFETY: initialised and uninitialised on this thread, which no one else uses.
         let initialised = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
@@ -45,7 +50,10 @@ fn show(owner: isize, title: &HSTRING, name: &HSTRING, patterns: &HSTRING) -> wi
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
         dialog.SetOptions(dialog.GetOptions()? | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)?;
         dialog.SetTitle(title)?;
-        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: PCWSTR(patterns.as_ptr()) }])?;
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+            pszName: PCWSTR(name.as_ptr()),
+            pszSpec: PCWSTR(patterns.as_ptr()),
+        }])?;
         dialog.SetFileTypeIndex(1)?;
         let owner = (owner != 0).then_some(HWND(owner as *mut _));
         // An error here is Cancel (ERROR_CANCELLED) - or a dialog that couldn't show, which reads the same to the user.

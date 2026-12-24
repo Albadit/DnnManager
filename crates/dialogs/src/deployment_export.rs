@@ -7,7 +7,10 @@
 use dnnm_ui::px;
 use std::path::{Path, PathBuf};
 
-use gpui::{App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions, SharedString, Subscription, Window, div, prelude::*};
+use gpui::{
+    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions,
+    SharedString, Subscription, Window, div, prelude::*,
+};
 
 use dnnm_application::use_cases::export_for_deployment::{ExportForDeploymentRequest, folder_problem, parse_domains};
 use dnnm_ui::dialog::{self, DialogEvent};
@@ -178,16 +181,17 @@ impl Render for DeploymentExportDialog {
                 cx,
             ))
             .child(dialog::text_field(&self.domains, window, cx));
-        let https = dialog::check("https", self.https, "The live site uses HTTPS", cx)
-            .child(ui::info_tip(
-                "https-tip",
-                "Switches DNN's SSL setting on, and turns the HTTPS redirect rules DNN Manager switched off back on.",
-                cx,
-            ))
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.https = !this.https;
-                cx.notify();
-            }));
+        let https = ui::with_tip(
+            dialog::check("https", self.https, "The live site uses HTTPS", cx).on_click(cx.listener(
+                |this, _: &ClickEvent, _, cx| {
+                    this.https = !this.https;
+                    cx.notify();
+                },
+            )),
+            "https-tip",
+            "Switches DNN's SSL setting on, and turns the HTTPS redirect rules DNN Manager switched off back on.",
+            cx,
+        );
         let connection = stack(4.0)
             .child(label(
                 "Live database connection string (optional)",

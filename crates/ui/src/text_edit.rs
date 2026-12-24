@@ -280,8 +280,8 @@ impl TextEdit {
     /// `text` in place of `range` as one undo step - or, when it `may_join`, as part of the last one if it continues
     /// that one's run where it stopped.
     fn edit(&mut self, range: Range<usize>, text: &str, run: Option<Run>, may_join: bool) {
-        let continues = may_join
-            && matches!((run, self.run), (Some(kind), Some((last, at))) if kind == last && at == self.caret);
+        let continues =
+            may_join && matches!((run, self.run), (Some(kind), Some((last, at))) if kind == last && at == self.caret);
         if !continues {
             self.push_undo();
         }

@@ -8,11 +8,14 @@
 //! The app gives it the site's bindings split by `dnnm_application::use_cases::edit_bindings::split_bindings`. As the
 //! C#, only this site's own bindings are checked for doubles - IIS refuses a binding another site has.
 
-use dnnm_ui::px;
 use dnnm_ui::Icon;
+use dnnm_ui::px;
 use std::path::PathBuf;
 
-use gpui::{App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription, Window, div, prelude::*};
+use gpui::{
+    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription,
+    Window, div, prelude::*,
+};
 
 use dnnm_application::use_cases::edit_bindings::{EditBindingsRequest, HttpBindingEdit};
 use dnnm_ui::dialog::{self, DialogEvent};

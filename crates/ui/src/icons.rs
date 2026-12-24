@@ -10,8 +10,8 @@ use std::f32::consts::PI;
 
 use gpui::{IntoElement, SharedString, Styled};
 
-use crate::{px, ui_scale};
 use crate::shapes;
+use crate::{px, ui_scale};
 
 // --- Sizes: one per role, so icons doing the same job look the same everywhere ---
 
@@ -199,7 +199,10 @@ fn write(commands: &Commands) -> String {
         out.push_str(&match c {
             'M' | 'L' => format!("{},{}", numbers[0], numbers[1]),
             'C' => format!("{},{} {},{} {},{}", numbers[0], numbers[1], numbers[2], numbers[3], numbers[4], numbers[5]),
-            'A' => format!("{},{} {} {} {} {},{}", numbers[0], numbers[1], numbers[2], numbers[3], numbers[4], numbers[5], numbers[6]),
+            'A' => format!(
+                "{},{} {} {} {} {},{}",
+                numbers[0], numbers[1], numbers[2], numbers[3], numbers[4], numbers[5], numbers[6]
+            ),
             _ => numbers.join(" "),
         });
     }
@@ -234,7 +237,10 @@ fn arc_points(from: (f32, f32), a: &[f32]) -> Vec<(f32, f32)> {
     } else if sweep && delta < 0.0 {
         delta += 2.0 * PI;
     }
-    (0..=32).map(|t| start + delta * t as f32 / 32.0).map(|angle| (cx + rx * angle.cos(), cy + ry * angle.sin())).collect()
+    (0..=32)
+        .map(|t| start + delta * t as f32 / 32.0)
+        .map(|angle| (cx + rx * angle.cos(), cy + ry * angle.sin()))
+        .collect()
 }
 
 /// The box the drawing covers: its points, its arcs' bulges, and Bézier control points (a curve stays inside them -

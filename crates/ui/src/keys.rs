@@ -95,7 +95,13 @@ mod tests {
         assert_eq!(Os::Mac.primary(), "cmd");
         assert_eq!(Os::Windows.primary(), "ctrl");
         assert_eq!(Os::Linux.primary(), "ctrl");
-        let expected = if cfg!(target_os = "macos") { Os::Mac } else if cfg!(windows) { Os::Windows } else { Os::Linux };
+        let expected = if cfg!(target_os = "macos") {
+            Os::Mac
+        } else if cfg!(windows) {
+            Os::Windows
+        } else {
+            Os::Linux
+        };
         assert_eq!(Os::CURRENT, expected);
     }
 }

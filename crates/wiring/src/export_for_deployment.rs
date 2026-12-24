@@ -54,7 +54,13 @@ pub fn export_for_deployment(
         databases: Arc::new(SqlDatabases),
         temp_folder,
         now: crate::backups::now(),
-        hostname_suffix: services.settings.get("projects.hostnameSuffix").unwrap_or("dnndev.me").trim().trim_matches('.').into(),
+        hostname_suffix: services
+            .settings
+            .get("projects.hostnameSuffix")
+            .unwrap_or("dnndev.me")
+            .trim()
+            .trim_matches('.')
+            .into(),
         local_hosts,
     };
     use_case::export_for_deployment(&deps, &request, op)
@@ -88,8 +94,9 @@ fn prepare_in(zip_path: &Path, connection_string: &str, https: bool, temp: &Path
     let error = |e: &dyn std::fmt::Display| e.to_string();
     let mut archive =
         zip::ZipArchive::new(std::fs::File::open(zip_path).map_err(|e| error(&e))?).map_err(|e| error(&e))?;
-    let names: Vec<String> =
-        (0..archive.len()).map(|i| archive.name_for_index(i).and_then(|n| n.ok()).unwrap_or_default().to_string()).collect();
+    let names: Vec<String> = (0..archive.len())
+        .map(|i| archive.name_for_index(i).and_then(|n| n.ok()).unwrap_or_default().to_string())
+        .collect();
     let Some(web_config_index) = entry_index(&names, "web.config") else {
         return Err("The site has no web.config.".into());
     };

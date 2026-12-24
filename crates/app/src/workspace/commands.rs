@@ -2,6 +2,7 @@
 //! their ids, areas and default shortcuts. A command whose feature isn't ported isn't listed; a project command
 //! asks which project ("choose a project").
 
+use dnnm_application::state::StateStore;
 use gpui::{App, Context, SharedString, WeakEntity, Window};
 
 use dnnm_application::iis::{IisServerAction, IisServerState};
@@ -294,10 +295,7 @@ fn commands() -> Vec<Command> {
             area: "Project",
             shortcut: "",
             keywords: "log errors events iis dnn",
-            run: Run::Project(
-                |_| true,
-                |ws, name, _, cx| ws.show_logs(crate::logs_view::LogSite::Site(name), cx),
-            ),
+            run: Run::Project(|_| true, |ws, name, _, cx| ws.show_logs(crate::logs_view::LogSite::Site(name), cx)),
         },
         Command {
             id: dnnm_wiring::rename_project::COMMAND_ID,
@@ -394,8 +392,18 @@ fn commands() -> Vec<Command> {
         },
         settings("settings.general", Category::General, "General", "start sign in background tray scale font terminal"),
         settings("settings.projects", Category::Projects, "Projects", "folder hostname port dnn defaults keep warm"),
-        settings("settings.releases", Category::Releases, "DNN releases", "repositories github versions packages upgrade path"),
-        settings("settings.databaseServer", Category::Sql, "Database server", "sql server express localdb connection ssms"),
+        settings(
+            "settings.releases",
+            Category::Releases,
+            "DNN releases",
+            "repositories github versions packages upgrade path",
+        ),
+        settings(
+            "settings.databaseServer",
+            Category::Sql,
+            "Database server",
+            "sql server express localdb connection ssms",
+        ),
         settings("settings.docker", Category::Docker, "Docker container", "container volume edition collation compose"),
         settings("settings.iis", Category::Iis, "IIS", "windows features"),
         settings("settings.servers", Category::Servers, "Servers", "source control ftp sftp filezilla import export"),
@@ -698,7 +706,10 @@ impl Workspace {
                 Run::Project(..) => continue,
                 Run::Action(_) => {
                     let busy = self.store.read(cx).is_busy();
-                    if !projects.iter().any(|p| p.dnn_version.is_some() && dnnm_wiring::rename_project::can_edit(busy, &p.directory)) {
+                    if !projects
+                        .iter()
+                        .any(|p| p.dnn_version.is_some() && dnnm_wiring::rename_project::can_edit(busy, &p.directory))
+                    {
                         continue;
                     }
                     "choose a project"
@@ -733,7 +744,9 @@ impl Workspace {
                 })
                 .detail(detail)
                 .keywords(command.keywords)
-                .shortcut(super::shortcuts::shortcut_text(command.id, &self.store.read(cx).settings).unwrap_or_default())
+                .shortcut(
+                    super::shortcuts::shortcut_text(command.id, &self.store.read(cx).settings).unwrap_or_default(),
+                )
                 .group(group),
             );
         }
@@ -793,7 +806,8 @@ impl Workspace {
                         let weak = weak.clone();
                         PaletteItem::new(p.name.clone(), move |_, cx| {
                             let name = name.clone();
-                            let _ = weak.update(cx, |ws, cx| ws.store.update(cx, |s, cx| s.set_keep_warm(&[name], on, cx)));
+                            let _ =
+                                weak.update(cx, |ws, cx| ws.store.update(cx, |s, cx| s.set_keep_warm(&[name], on, cx)));
                         })
                         .detail(view::url(p))
                     })

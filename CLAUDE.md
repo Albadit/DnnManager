@@ -52,4 +52,7 @@ applies to a quick question or a one-off command.
   `.github/workflows/release.yml` when a version tag is pushed - [.docs/releasing.md](.docs/releasing.md).
 - The owner commits; don't commit or push unless asked. A commit never gets a `Co-Authored-By` trailer (the **commit**
   skill; `.claude/settings.json` turns Claude Code's own off).
+- Five layers - data, services, integration, process, interaction: a crate uses only the layers below it, and the window
+  reaches them through `dnnm-application` and `dnnm-wiring`. `crates/wiring/tests/architecture.rs` fails otherwise;
+  the table is in [.docs/architecture.md](.docs/architecture.md).
 - Architecture, conventions and how to debug: [.docs/development.md](.docs/development.md).

@@ -8,7 +8,10 @@
 use dnnm_ui::px;
 use std::path::PathBuf;
 
-use gpui::{App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription, Window, div, prelude::*};
+use gpui::{
+    App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription,
+    Window, div, prelude::*,
+};
 
 use dnnm_application::use_cases::rename_project::{
     RenameDialogFacts, RenameProjectRequest, hostname_for, name_problem,
@@ -154,18 +157,17 @@ impl Render for RenameProjectDialog {
                 )))
             })
             .when_some(checked.database_text, |d, text| {
-                d.child(
-                    dialog::check("rename-database", self.rename_database, text, cx)
-                        .child(ui::info_tip(
-                            "rename-database-tip",
-                            "The site is stopped while the database is renamed.",
-                            cx,
-                        ))
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                d.child(ui::with_tip(
+                    dialog::check("rename-database", self.rename_database, text, cx).on_click(cx.listener(
+                        |this, _: &ClickEvent, _, cx| {
                             this.rename_database = !this.rename_database;
                             cx.notify();
-                        })),
-                )
+                        },
+                    )),
+                    "rename-database-tip",
+                    "The site is stopped while the database is renamed.",
+                    cx,
+                ))
             });
         let body = div()
             .flex()

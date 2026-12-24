@@ -5,13 +5,13 @@
 use std::path::{Path, PathBuf};
 
 use dnnm_application::operation::Operation;
-use dnnm_openwith::{OpenContext, OpenHost, OpenWithEntry};
-use dnnm_sql::model::{DatabaseServerOptions, SiteSqlConnection};
+use dnnm_openwith::{OpenContext, OpenHost};
+use dnnm_sql::model::SiteSqlConnection;
 use dnnm_sql::tester::{SqlClientTester, SqlConnectionTester};
 
 use crate::Services;
 
-pub use dnnm_openwith::{EntryKind, NOTHING_FOUND, OPEN_WITH, READING};
+pub use dnnm_openwith::{EntryKind, NOTHING_FOUND, OPEN_WITH, OpenWithEntry, READING};
 
 /// What to open, with what the menu showed for the project.
 #[derive(Clone)]
@@ -29,7 +29,12 @@ pub fn container_user(services: &Services) -> String {
 }
 
 /// The submenu's entries - off the UI thread: it looks for editors and SSMS on the first call.
-pub fn entries(services: &Services, project_dir: &Path, project_database: Option<&str>, database_tip: Option<&str>) -> Vec<OpenWithEntry> {
+pub fn entries(
+    services: &Services,
+    project_dir: &Path,
+    project_database: Option<&str>,
+    database_tip: Option<&str>,
+) -> Vec<OpenWithEntry> {
     dnnm_openwith::open_with_entries(project_dir, project_database, database_tip, &container_user(services))
 }
 
@@ -62,10 +67,7 @@ pub fn title(entry: &OpenWithEntry) -> String {
 
 /// Opens the entry (`ProjectMenu.OpenInIde` / `OpenDatabase`).
 pub fn open_with(services: &Services, request: OpenWithRequest, op: &mut Operation) -> Result<(), String> {
-    let database_server = DatabaseServerOptions {
-        kind: services.settings.get("sqlServer.type").unwrap_or("container").to_string(),
-        server: services.settings.get("sqlServer.server").unwrap_or_default().to_string(),
-    };
+    let database_server = crate::monitor::database_server(&services.settings);
     let container_ip = services.settings.get("sqlServer.host").unwrap_or("localhost").to_string();
     let context = OpenContext {
         project_name: &request.project_name,
@@ -75,7 +77,10 @@ pub fn open_with(services: &Services, request: OpenWithRequest, op: &mut Operati
         database_tip: request.database_tip.as_deref(),
         container_ip: &container_ip,
         database_server: &database_server,
-        remember_password: services.settings.get("ssms.rememberPassword").is_some_and(|v| v.eq_ignore_ascii_case("true")),
+        remember_password: services
+            .settings
+            .get("ssms.rememberPassword")
+            .is_some_and(|v| v.eq_ignore_ascii_case("true")),
     };
     let host = OperationHost::new(op);
     let result = dnnm_openwith::open(&request.entry, &context, &host);

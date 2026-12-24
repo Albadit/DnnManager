@@ -23,13 +23,14 @@ use windows::Win32::System::RestartManager::{
 };
 use windows::Win32::System::Threading::{
     GetProcessTimes, IsWow64Process, OpenProcess, PROCESS_BASIC_INFORMATION, PROCESS_QUERY_INFORMATION,
-    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, PROCESS_VM_READ, TerminateProcess,
-    WaitForSingleObject,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ, TerminateProcess, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
 };
 use windows::core::{BOOL, PCWSTR, PWSTR};
+
+use dnnm_infrastructure::windows_security::open_to_end;
 
 use super::safe_path::{self, LINK_HINT};
 use crate::acl::{Ace, Security, sids};
@@ -229,7 +230,7 @@ fn close_main_window(pid: u32) -> bool {
 fn exited(pid: u32, timeout: Duration) -> bool {
     // SAFETY: the handle is closed by `Handle`.
     unsafe {
-        let Ok(handle) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) else { return true };
+        let Ok(handle) = open_to_end(pid) else { return true };
         let handle = Handle(handle);
         WaitForSingleObject(handle.0, timeout.as_millis() as u32) == WAIT_OBJECT_0
     }
@@ -253,7 +254,7 @@ pub(crate) fn kill_tree(pid: u32) {
     for pid in order.into_iter().rev() {
         // SAFETY: the handle is closed by `Handle`.
         unsafe {
-            if let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+            if let Ok(handle) = open_to_end(pid) {
                 let handle = Handle(handle);
                 let _ = TerminateProcess(handle.0, 1);
             }

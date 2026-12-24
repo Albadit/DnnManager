@@ -14,6 +14,7 @@ dnnm-sql = { path = "../sql" }
 dnnm-dnn = { path = "../dnn" }
 dnnm-system = { path = "../system" }
 dnnm-keepwarm = { path = "../keepwarm" }
+dnnm-logs = { path = "../logs" }
 dnnm-openwith = { path = "../openwith" }
 dnnm-remote = { path = "../remote" }
 log.workspace = true

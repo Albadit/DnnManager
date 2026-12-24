@@ -12,7 +12,10 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{App, HighlightStyle, IntoElement, ParentElement, Pixels, Point, SharedString, Styled, StyledText, TextLayout, canvas, div};
+use gpui::{
+    App, HighlightStyle, IntoElement, ParentElement, Pixels, Point, SharedString, Styled, StyledText, TextLayout,
+    canvas, div,
+};
 
 use crate::theme::Theme;
 
@@ -63,7 +66,15 @@ pub fn text_between(start: Place, end: Place, text_of: &dyn Fn(usize) -> Option<
 
 /// The word at `at` in `text`: letters, digits and `_`, or else the run of one other character class.
 pub fn word_at(text: &str, at: usize) -> Range<usize> {
-    let class = |c: char| if c.is_alphanumeric() || c == '_' { 0 } else if c.is_whitespace() { 1 } else { 2 };
+    let class = |c: char| {
+        if c.is_alphanumeric() || c == '_' {
+            0
+        } else if c.is_whitespace() {
+            1
+        } else {
+            2
+        }
+    };
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let Some(i) = chars.iter().rposition(|(b, _)| *b <= at) else { return 0..0 };
     let k = class(chars[i].1);
@@ -137,21 +148,21 @@ impl LinesSelection {
                 _ => None,
             }
         };
-        let style = HighlightStyle { background_color: Some(Theme::get(cx).colors.accent.opacity(0.35)), ..Default::default() };
+        let style =
+            HighlightStyle { background_color: Some(Theme::get(cx).colors.accent.opacity(0.35)), ..Default::default() };
         let styled = StyledText::new(text).with_highlights(merged(marks, selected.map(|r| (r, style))));
         let layout = styled.layout().clone();
         let painted = self.clone();
-        div()
-            .relative()
-            .w_full()
-            .child(styled)
-            .child(
-                canvas(|_, _, _| {}, move |_, _, _, _| {
+        div().relative().w_full().child(styled).child(
+            canvas(
+                |_, _, _| {},
+                move |_, _, _, _| {
                     painted.0.borrow_mut().painted.insert(line, layout.clone());
-                })
-                .absolute()
-                .size_0(),
+                },
             )
+            .absolute()
+            .size_0(),
+        )
     }
 
     /// The place under `position`: on a painted line, else the nearest end of the lines painted.
@@ -175,7 +186,13 @@ impl LinesSelection {
 
     /// A press: a click places the start (Shift: extends to here), a double-click takes the word, a triple-click the
     /// line. `text_of` gives a line's text.
-    pub fn press(&self, position: Point<Pixels>, shift: bool, clicks: usize, text_of: &dyn Fn(usize) -> Option<SharedString>) {
+    pub fn press(
+        &self,
+        position: Point<Pixels>,
+        shift: bool,
+        clicks: usize,
+        text_of: &dyn Fn(usize) -> Option<SharedString>,
+    ) {
         let Some(place) = self.hit(position) else { return };
         let mut inner = self.0.borrow_mut();
         match clicks {

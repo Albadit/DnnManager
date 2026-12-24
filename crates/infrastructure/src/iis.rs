@@ -506,12 +506,16 @@ fn delete_profile(_sid: &str) -> Result<(), String> {
 #[cfg(windows)]
 fn end_process(pid: u32) -> bool {
     use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
-    use windows::Win32::System::Threading::{
-        OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+    use windows::Win32::System::Threading::{TerminateProcess, WaitForSingleObject};
+    let handle = match crate::windows_security::open_to_end(pid) {
+        Ok(handle) => handle,
+        Err(e) => {
+            log::warn!("Could not open w3wp {pid}: {e}");
+            return false;
+        }
     };
     // SAFETY: the handle is opened for this process ID, used, and closed.
     unsafe {
-        let Ok(handle) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) else { return false };
         let ended = TerminateProcess(handle, 1).is_ok() && WaitForSingleObject(handle, 5000) == WAIT_OBJECT_0;
         let _ = CloseHandle(handle);
         if ended {

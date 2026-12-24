@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use gpui::{AssetSource, Result, SharedString};
 
-use dnnm_keepwarm::view::{FLAME_FILLED, FLAME_OUTLINE, flame_svg};
+use dnnm_wiring::keep_warm::view::{FLAME_FILLED, FLAME_OUTLINE, flame_svg};
 
 pub const FLAME_OUTLINE_SVG: &str = "flame/outline.svg";
 pub const FLAME_FILLED_SVG: &str = "flame/filled.svg";
@@ -29,7 +29,7 @@ impl AssetSource for Assets {
     }
 }
 
-/// The SVG to draw for a flame path of `dnnm_keepwarm::view::flame`.
+/// The SVG to draw for a flame path of `dnnm_wiring::keep_warm::view::flame`.
 pub fn flame_asset(path: &str) -> &'static str {
     if path == FLAME_OUTLINE { FLAME_OUTLINE_SVG } else { FLAME_FILLED_SVG }
 }

@@ -27,7 +27,14 @@ pub fn short_date_time(at: SystemTime) -> String {
         }
         let mut date = [0u16; 64];
         let mut time = [0u16; 64];
-        let d = GetDateFormatEx(PCWSTR::null(), DATE_SHORTDATE, Some(&local), PCWSTR::null(), Some(&mut date), PCWSTR::null());
+        let d = GetDateFormatEx(
+            PCWSTR::null(),
+            DATE_SHORTDATE,
+            Some(&local),
+            PCWSTR::null(),
+            Some(&mut date),
+            PCWSTR::null(),
+        );
         let t = GetTimeFormatEx(PCWSTR::null(), TIME_NOSECONDS, Some(&local), PCWSTR::null(), Some(&mut time));
         if d <= 1 || t <= 1 {
             return hms(at);

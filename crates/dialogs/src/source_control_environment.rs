@@ -10,14 +10,17 @@
 
 use dnnm_ui::px;
 
-use gpui::{ClickEvent, Context, Entity, EventEmitter, Focusable, KeyDownEvent, SharedString, Subscription, Window, div, prelude::*};
+use gpui::{
+    ClickEvent, Context, Entity, EventEmitter, Focusable, KeyDownEvent, SharedString, Subscription, Window, div,
+    prelude::*,
+};
 
 use dnnm_application::source_control::model::{Auth, Environment, Mapping, Protocol};
 use dnnm_application::source_control::paths::clean;
 use dnnm_ui::dialog::{self, DialogEvent};
 use dnnm_ui::text_input::{TextChanged, TextInput};
-use dnnm_ui::{self as ui, Tip};
 use dnnm_ui::theme::Theme;
+use dnnm_ui::{self as ui, Tip};
 
 use crate::host_password::{PasswordField, PasswordFieldChanged};
 
@@ -47,10 +50,12 @@ pub struct Form {
 pub const DEFAULT_REMOTE_DIRECTORY: &str = "/site/wwwroot";
 
 /// The protocols as FileZilla offers them: FTP (with its encryption chosen apart) and SFTP.
-const FAMILIES: [(&str, Protocol); 2] = [("FTP - File Transfer Protocol", Protocol::Ftps), ("SFTP - SSH File Transfer Protocol", Protocol::Sftp)];
+const FAMILIES: [(&str, Protocol); 2] =
+    [("FTP - File Transfer Protocol", Protocol::Ftps), ("SFTP - SSH File Transfer Protocol", Protocol::Sftp)];
 
 /// FTP's encryption, as FileZilla words it.
-const ENCRYPTIONS: [(&str, Protocol); 2] = [("Require explicit FTP over TLS", Protocol::Ftps), ("Only use plain FTP (insecure)", Protocol::Ftp)];
+const ENCRYPTIONS: [(&str, Protocol); 2] =
+    [("Require explicit FTP over TLS", Protocol::Ftps), ("Only use plain FTP (insecure)", Protocol::Ftp)];
 
 /// `a; b;; c` as its items.
 pub fn items(text: &str) -> Vec<String> {
@@ -91,7 +96,9 @@ pub fn problem(form: &Form, has_secret: bool, typed_secret: bool) -> Option<Stri
         return Some("Enter the user to sign in as.".into());
     }
     match &form.key_file {
-        Some(_) if form.protocol != Protocol::Sftp => return Some("A key file signs in to SFTP only - use a password.".into()),
+        Some(_) if form.protocol != Protocol::Sftp => {
+            return Some("A key file signs in to SFTP only - use a password.".into());
+        }
         Some(path) if path.trim().is_empty() => return Some("Enter the path of the private key file.".into()),
         None if !has_secret && !typed_secret => return Some("Enter the password.".into()),
         _ => {}
@@ -110,7 +117,8 @@ pub fn problem(form: &Form, has_secret: bool, typed_secret: bool) -> Option<Stri
 
 /// A new environment's id: its project and a number of its own.
 pub fn new_id(project: &str) -> String {
-    let slug: String = project.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    let slug: String =
+        project.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     format!("{slug}-{:x}", nanos & 0xFFFF_FFFF_FFFF)
 }
@@ -189,7 +197,8 @@ impl EnvironmentDialog {
     /// For `env` - a new one when `is_new` (its fields as given: the project's defaults). `has_secret`: a password is
     /// saved for it.
     pub fn new(env: Environment, is_new: bool, has_secret: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mappings = env.mappings.iter().map(|m| format!("{} => {}", m.local, m.remote)).collect::<Vec<_>>().join("; ");
+        let mappings =
+            env.mappings.iter().map(|m| format!("{} => {}", m.local, m.remote)).collect::<Vec<_>>().join("; ");
         let key_file = match &env.auth {
             Auth::KeyFile(path) => path.clone(),
             Auth::Password => String::new(),
@@ -356,7 +365,11 @@ impl gpui::Render for EnvironmentDialog {
             "env-encryption",
             ENCRYPTIONS[encryption_at].0,
             self.encryption_open,
-            ENCRYPTIONS.iter().enumerate().map(|(i, (name, _))| (SharedString::from(*name), i == encryption_at)).collect(),
+            ENCRYPTIONS
+                .iter()
+                .enumerate()
+                .map(|(i, (name, _))| (SharedString::from(*name), i == encryption_at))
+                .collect(),
             cx.listener(|this, open: &bool, _, cx| {
                 this.encryption_open = *open;
                 cx.notify();
@@ -408,7 +421,9 @@ impl gpui::Render for EnvironmentDialog {
             Protocol::Ftp => Some(
                 "Plain FTP sends the password and every file unencrypted. Use SFTP or TLS if the server has either - DNN Manager asks once more before it connects.",
             ),
-            Protocol::Ftps => Some("The server's certificate is checked against the ones this computer trusts; a self-signed one is refused."),
+            Protocol::Ftps => Some(
+                "The server's certificate is checked against the ones this computer trusts; a self-signed one is refused.",
+            ),
             Protocol::Sftp => None,
         };
         let divider = || div().w_full().h(px(1.0)).bg(Theme::get(cx).colors.card_border);
@@ -565,7 +580,8 @@ mod tests {
         let mut f = form();
         f.ignore = "*.map; Temp/".into();
         f.key_file = Some("/k".into());
-        let base = Environment { host_key: Some("SHA256:x".into()), ..crate::source_control_environment::tests::blank() };
+        let base =
+            Environment { host_key: Some("SHA256:x".into()), ..crate::source_control_environment::tests::blank() };
         let env = environment(&f, true, &base);
         assert_eq!(env.ignore, ["*.map", "Temp/"]);
         assert_eq!(env.auth, Auth::KeyFile("/k".into()));

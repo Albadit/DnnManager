@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use dnnm_application::operation::{CancelToken, Operation};
 use dnnm_application::settings::Settings;
+use dnnm_application::use_cases::app_data::SecretStore;
 use dnnm_application::use_cases::change_database_connection::{self as use_case, ChangeConnectionRequest};
 use dnnm_application::use_cases::database_connection::{
     CheckOutcome, ConnectionDefaults, DatabaseCheck, DatabaseCheckReport, DatabaseConnection, DatabaseKind,
@@ -121,7 +122,7 @@ pub(crate) fn to_sql(c: &DatabaseConnection) -> dnnm_sql::DatabaseConnection {
 
 /// What the dialog starts from: the container and Settings → Database server, with the sa password (decrypted
 /// when the settings keep it encrypted) and the SQL Server login's password from the Credential Manager.
-pub fn connection_defaults(settings: &Settings) -> ConnectionDefaults {
+pub fn connection_defaults(settings: &Settings, secrets: &dyn SecretStore) -> ConnectionDefaults {
     let text = |key: &str, default: &str| settings.get(key).unwrap_or(default).trim().to_string();
     let user_name = text("sqlServer.userName", "");
     let sa = settings.get(dnnm_system::secrets::SA_PASSWORD_KEY).unwrap_or_default();
@@ -140,9 +141,7 @@ pub fn connection_defaults(settings: &Settings) -> ConnectionDefaults {
         server_uses_sql_authentication: sql_authentication,
         server_user: user_name,
         server_password: if sql_authentication {
-            dnnm_system::secrets::CredentialStore
-                .read(dnnm_system::secrets::names::DATABASE_SERVER_PASSWORD)
-                .unwrap_or_default()
+            secrets.read(dnnm_system::secrets::names::DATABASE_SERVER_PASSWORD).unwrap_or_default()
         } else {
             String::new()
         },
@@ -395,11 +394,14 @@ mod tests {
 
     #[test]
     fn defaults_follow_the_settings() {
-        let defaults = connection_defaults(&Settings::from_rows([
-            ("sqlServer.host".to_string(), "localhost".to_string()),
-            ("sqlServer.port".to_string(), "1434".to_string()),
-            ("sqlServer.saPassword".to_string(), "Secret-123".to_string()),
-        ]));
+        let defaults = connection_defaults(
+            &Settings::from_rows([
+                ("sqlServer.host".to_string(), "localhost".to_string()),
+                ("sqlServer.port".to_string(), "1434".to_string()),
+                ("sqlServer.saPassword".to_string(), "Secret-123".to_string()),
+            ]),
+            &crate::app_data::StandInSystem::default(),
+        );
         assert_eq!(defaults.container_server, "localhost,1434");
         assert_eq!((defaults.container_user.as_str(), defaults.container_password.as_str()), ("sa", "Secret-123"));
         assert!(!defaults.server_uses_sql_authentication && defaults.server_password.is_empty());

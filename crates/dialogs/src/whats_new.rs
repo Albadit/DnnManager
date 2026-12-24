@@ -8,7 +8,10 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::rc::Rc;
 
-use gpui::{App, ClickEvent, Context, EventEmitter, FocusHandle, Focusable, KeyBinding, SharedString, Window, actions, div, prelude::*};
+use gpui::{
+    App, ClickEvent, Context, EventEmitter, FocusHandle, Focusable, KeyBinding, SharedString, Window, actions, div,
+    prelude::*,
+};
 
 use dnnm_ui::dialog::{self, DialogEvent};
 use dnnm_ui::{ButtonKind, Tip, button, link};

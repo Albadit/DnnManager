@@ -33,6 +33,34 @@ pub fn is_elevated() -> bool {
     false
 }
 
+/// Opens a process to end it and wait for that. A site's worker process and what it started belong to the app pool's
+/// account and let administrators only look: ending them takes the administrator's debug privilege, off until asked
+/// for (as taskkill /F does). Without administrator rights only the user's own programs open. The caller closes it.
+#[cfg(windows)]
+pub fn open_to_end(pid: u32) -> windows::core::Result<windows::Win32::Foundation::HANDLE> {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{
+        AdjustTokenPrivileges, LookupPrivilegeValueW, SE_DEBUG_NAME, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES,
+        TOKEN_PRIVILEGES,
+    };
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    };
+    // SAFETY: the token handle is closed after use; the structures outlive the calls that read or fill them.
+    unsafe {
+        let mut token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token).is_ok() {
+            let mut wanted = TOKEN_PRIVILEGES { PrivilegeCount: 1, ..Default::default() };
+            wanted.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+            if LookupPrivilegeValueW(None, SE_DEBUG_NAME, &mut wanted.Privileges[0].Luid).is_ok() {
+                let _ = AdjustTokenPrivileges(token, false, Some(&wanted), 0, None, None);
+            }
+            let _ = CloseHandle(token);
+        }
+        OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid)
+    }
+}
+
 /// Starts this exe again with the UAC prompt ("runas"); false when the user said no or it couldn't start.
 #[cfg(windows)]
 pub fn relaunch_elevated(args: &[String]) -> bool {

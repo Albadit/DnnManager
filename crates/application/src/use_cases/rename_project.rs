@@ -23,6 +23,7 @@ use crate::use_cases::provisioner::alias_for;
 pub trait SiteDatabases: Send + Sync {
     /// The database the web.config in `directory` names; None when it names none of its own yet.
     fn database_of(&self, directory: &Path) -> Option<DatabaseConnection>;
+    fn exists(&self, database: &DatabaseConnection, cancel: &CancelToken) -> Result<bool, String>;
     /// Renames the database to `new_name`, closing the connections still open to it.
     fn rename(&self, database: &DatabaseConnection, new_name: &str, cancel: &CancelToken) -> Result<(), String>;
     /// Points web.config's SiteSqlServer at `database`.
@@ -248,6 +249,10 @@ pub fn rename_project(deps: &RenameDeps, req: &RenameProjectRequest, op: &mut Op
             op.undo.restore_file_on_undo(&web_config);
             let (databases, renamed, old_db) = (deps.databases.clone(), named(db, &new_name), db.database.clone());
             op.undo.add(format!("Rename the database back to [{}]", db.database), STEP_LIMIT, move |_| {
+                // Noted before the rename, which may have failed: nothing to put back then.
+                if databases.exists(&renamed, &CancelToken::new()) == Ok(false) {
+                    return Ok(());
+                }
                 databases.rename(&renamed, &old_db, &CancelToken::new())
             });
             deps.databases.rename(db, &new_name, &op.cancel)?;
@@ -568,6 +573,10 @@ pub(crate) mod tests {
         fn database_of(&self, _: &Path) -> Option<DatabaseConnection> {
             self.database.clone()
         }
+        /// The renamed one is there unless its rename failed.
+        fn exists(&self, _: &DatabaseConnection, _: &CancelToken) -> Result<bool, String> {
+            Ok(!self.fail.contains(&"rename"))
+        }
         fn rename(&self, database: &DatabaseConnection, new_name: &str, _: &CancelToken) -> Result<(), String> {
             self.call("rename", format!("rename db {} -> {new_name}", database.database))
         }
@@ -832,6 +841,19 @@ pub(crate) mod tests {
                 format!("rename store -> shop at {shop}"),
             ]
         );
+    }
+
+    #[test]
+    fn a_failed_database_rename_undoes_only_what_was_done() {
+        let mut s = Setup::new("Started", Some(sql_database("shop", false)));
+        s.databases.fail = vec!["rename"];
+        let deps = s.deps();
+        let (outcome, _) = rename(&deps, &s.request("store", false, true));
+        assert_eq!(outcome, Outcome::Failed("rename failed".into()));
+        let log = s.log();
+        let renames: Vec<_> = log.iter().filter(|l| l.starts_with("rename db")).collect();
+        assert_eq!(renames, ["rename db shop -> store"], "never named back");
+        assert!(log.contains(&format!("rename store -> shop at {}", s.at("shop"))), "{log:#?}");
     }
 
     #[test]

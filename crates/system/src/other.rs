@@ -109,7 +109,16 @@ pub mod trusted {
 
 /// The update helper (`update_helper.rs`): the part the app uses when it restarts.
 pub mod update_helper {
+    use std::path::PathBuf;
     use std::time::{Duration, Instant};
+
+    /// How an update by the helper went - never made here: only Windows has the helper.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct UpdateResult {
+        pub installed: bool,
+        pub message: String,
+        pub log_file: Option<PathBuf>,
+    }
 
     /// Whether the process `pid` has ended within `timeout` (also when it is already gone) - polled through /proc on
     /// Linux; elsewhere it waits the time out (a restart only waits for the old process to close).

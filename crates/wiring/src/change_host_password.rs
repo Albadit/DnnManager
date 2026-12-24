@@ -46,7 +46,8 @@ pub fn change_host_password(
 
 /// The host accounts of the database `connection` (the site's web.config's, as the Details read it), oldest first -
 /// what the dialog offers. Not for a LocalDB file: that file is the site's own while it runs.
-pub fn host_accounts(connection: &web_config::DatabaseConnection, settings: &Settings) -> Result<Vec<String>, String> {
+pub fn host_accounts(directory: &Path, settings: &Settings) -> Result<Vec<String>, String> {
+    let connection = &web_config::read_database_connection(&directory.join("web.config"))?;
     let Some(database) = database_from(connection, settings).filter(|d| d.kind != DatabaseKind::LocalDbFile) else {
         return Err("can't be read - the LocalDB file is the site's own while it runs".into());
     };

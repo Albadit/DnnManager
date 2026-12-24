@@ -1,11 +1,26 @@
 //! Where DNN Manager keeps its files: `Documents\DnnManager` (`AppDataPaths`), shared with the WPF app.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+
+/// A file of appcmd's site XML: the app shows those sites instead of IIS's, and Start / Stop change only its copy.
+pub const FIXTURE: &str = "DNNMANAGER_GPUI_FIXTURE";
+/// With [`FIXTURE`] only: a folder of its own for the settings, logs and backups, so trying the window doesn't change
+/// the user's. Alone it does nothing - an elevated DNN Manager never takes its folder from the environment.
+pub const STAND_IN_DATA: &str = "DNNMANAGER_GPUI_DATA";
 
 /// `Documents\DnnManager` - the Documents folder Windows knows, also when it is moved (OneDrive, another drive); on
 /// macOS and Linux `~/Documents/DnnManager`.
 pub fn app_data_directory() -> PathBuf {
+    if let Some(folder) = stand_in_data(std::env::var_os(FIXTURE), std::env::var_os(STAND_IN_DATA)) {
+        return folder;
+    }
     documents_folder().unwrap_or_else(|| documents_in(home_folder().as_deref())).join("DnnManager")
+}
+
+fn stand_in_data(fixture: Option<OsString>, data: Option<OsString>) -> Option<PathBuf> {
+    fixture?;
+    data.map(PathBuf::from).filter(|d| d.is_absolute())
 }
 
 /// `dnnmanager.db`: settings, workspace, project records, keep warm and the saved DNN versions.
@@ -54,5 +69,15 @@ mod tests {
         assert_eq!(documents_in(Some(&home)), home.join("Documents"));
         assert!(documents_in(None).is_absolute(), "no home: the temp folder, not ./Documents");
         assert!(app_data_directory().is_absolute(), "{}", app_data_directory().display());
+    }
+
+    #[test]
+    fn only_the_stand_in_iis_can_have_a_data_folder_of_its_own() {
+        let folder = std::env::temp_dir().join("dnnm-ui");
+        let fixture = Some(OsString::from("sites.xml"));
+        assert_eq!(stand_in_data(fixture.clone(), Some(folder.clone().into())), Some(folder.clone()));
+        assert_eq!(stand_in_data(None, Some(folder.into())), None, "the real DNN Manager keeps its folder");
+        assert_eq!(stand_in_data(fixture.clone(), Some("relative".into())), None);
+        assert_eq!(stand_in_data(fixture, None), None);
     }
 }

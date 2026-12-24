@@ -119,7 +119,8 @@ impl Setup {
         let (mut lines, yes) = (Lines::default(), Yes::default());
         let items: Vec<TransferItem> = entries.iter().map(|e| TransferItem::from_entry(e, action, resolved)).collect();
         let mut op = Operation::new(&mut lines, &yes, CancelToken::new());
-        sync::transfer(&self.deps, &self.env(), &items, false, &mut op).unwrap_or_else(|e| panic!("{e}\n{:#?}", lines.0));
+        sync::transfer(&self.deps, &self.env(), &items, false, &mut op)
+            .unwrap_or_else(|e| panic!("{e}\n{:#?}", lines.0));
         yes.0.into_inner().unwrap()
     }
     fn write(&self, path: &str, text: &str) {
@@ -178,7 +179,10 @@ fn compare_upload_change_both_sides_and_resolve(s: Setup) {
     // Upload all: on Production web.config is asked about again.
     let all: Vec<&Entry> = scan.values().map(|(_, e)| e).collect();
     let questions = s.send(&all, Action::Upload, false);
-    assert!(questions.iter().any(|q| q.contains("protected on Production") && q.contains("web.config")), "{questions:?}");
+    assert!(
+        questions.iter().any(|q| q.contains("protected on Production") && q.contains("web.config")),
+        "{questions:?}"
+    );
     let scan = s.scan();
     assert!(scan.values().all(|(c, _)| *c == Change::Unchanged), "{scan:?}");
 
@@ -227,7 +231,7 @@ fn compare_upload_change_both_sides_and_resolve(s: Setup) {
     assert!(!scan.contains_key("Portals/0/skin.css"));
     assert_eq!(change(&scan, "robots.txt"), Change::RemoteOnly, "never deleted for being missing here");
 
-    let history = s.store.history(&s.env.id, 50).unwrap();
+    let history = s.store.history(&s.env().state_key(), 50).unwrap();
     assert!(history.len() >= 6 && history.iter().all(|h| h.outcome == "Done"), "{history:?}");
 }
 

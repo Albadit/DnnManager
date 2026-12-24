@@ -78,6 +78,8 @@ impl LocalFiles for Local {
 struct Server {
     files: Files,
     key: String,
+    /// Nobody answers at its address.
+    away: bool,
     /// The next this many uploads lose the connection halfway.
     drop_uploads: AtomicUsize,
     /// Paths it refuses to write.
@@ -161,6 +163,9 @@ impl Remote for Remotes {
         };
         if !trusted {
             return Err(RemoteError::Other("the server's key isn't the one trusted".into()));
+        }
+        if self.0.away {
+            return Err(RemoteError::Connection("no answer".into()));
         }
         self.0.connections.fetch_add(1, Ordering::SeqCst);
         Ok(Box::new(Connection(self.0.clone())))
@@ -295,6 +300,13 @@ impl World {
     fn upload(&self, path: &str) -> Result<TransferResult, String> {
         self.send(&[TransferItem::from_entry(&self.entry(path), Action::Upload, false)], &Answer::yes()).0
     }
+}
+
+#[test]
+fn a_server_that_isnt_there_is_not_said_to_be_lost() {
+    let mut w = world();
+    w.deps.remote = Arc::new(Remotes(Arc::new(Server { key: "SHA256:abc".into(), away: true, ..Default::default() })));
+    assert_eq!(w.scan(&Answer::yes()).0.err().as_deref(), Some("Could not connect to test.example: no answer"));
 }
 
 fn c(path: &str, change: Change) -> (String, Change) {

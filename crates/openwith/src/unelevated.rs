@@ -75,8 +75,10 @@ fn with_shell_token(exe: &str, arguments: &str, directory: &str) -> bool {
             return false;
         }
         let mut primary = HANDLE::default();
-        let access = TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID;
-        let duplicated = DuplicateTokenEx(token, access, None, SecurityImpersonation, TokenPrimary, &mut primary).is_ok();
+        let access =
+            TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID;
+        let duplicated =
+            DuplicateTokenEx(token, access, None, SecurityImpersonation, TokenPrimary, &mut primary).is_ok();
         let _ = CloseHandle(token);
         if !duplicated {
             return false;

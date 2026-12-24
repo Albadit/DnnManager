@@ -150,9 +150,7 @@ impl AppRelease {
     }
 
     pub fn package_for(&self, os: &str, arch: &str) -> Option<&AppReleaseAsset> {
-        package_names(os, arch)
-            .iter()
-            .find_map(|name| self.assets.iter().find(|a| a.name.eq_ignore_ascii_case(name)))
+        package_names(os, arch).iter().find_map(|name| self.assets.iter().find(|a| a.name.eq_ignore_ascii_case(name)))
     }
 }
 

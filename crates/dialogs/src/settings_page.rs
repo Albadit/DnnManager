@@ -6,7 +6,7 @@
 //! ([`SettingsEvent::SaveAtOnce`]); the Test and Set up cards work with the saved settings, off the UI thread.
 //!
 //! Secrets: the default host password and the SQL Server login's password are read from and written to the Windows
-//! Credential Manager ([`SecretStore`]) - written only once the app said the settings were saved; the container's sa
+//! Credential Manager (`SecretStore`) - written only once the app said the settings were saved; the container's sa
 //! password is the settings row `sqlServer.saPassword`, decrypted to show as dots and encrypted (AES-256-GCM) again before
 //! it leaves the page. None is ever shown, logged or put in an event but that encrypted row.
 //!
@@ -21,19 +21,25 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, PathPromptOptions, SharedString, Stateful, Subscription, Window, div, prelude::*};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent,
+    MouseButton, MouseDownEvent, PathPromptOptions, SharedString, Stateful, Subscription, Window, div, prelude::*,
+};
 
 use dnnm_application::settings::Settings;
 use dnnm_application::source_control::model::{Auth, Environment};
-use dnnm_sql::{DatabaseCheckOptions, DatabaseCheckReport, DatabaseConnection, DockerOptions, DockerStatus};
-use dnnm_system::prereq::IisFeature;
-use dnnm_system::secrets::{self, names};
+use dnnm_application::use_cases::app_data::secret_names as names;
+use dnnm_application::use_cases::app_data::{Notice, SecretStore, SignInTask};
 use dnnm_ui::dialog;
 use dnnm_ui::text_input::{TextChanged, TextInput};
 use dnnm_ui::theme::Theme;
 use dnnm_ui::{self as ui, ButtonKind, Pad, Tip, icons};
+use dnnm_wiring::machine::{MachineFacts, read_machine};
+use dnnm_wiring::prerequisites::{
+    self, DatabaseCheckReport, DatabaseConnection, DockerOptions, DockerStatus, IisFeature,
+};
 
-use crate::about::{self, Health, MachineFacts, UpdateStatus};
+use crate::about::{self, Health, UpdateStatus};
 use crate::host_password::{PasswordField, PasswordFieldChanged};
 use crate::setting_rules::{self as rules, Category};
 use crate::settings_cards::{DockerCardState, IisCardState, SqlCardState};
@@ -41,58 +47,6 @@ use crate::settings_form::{CONTAINER, Field, Form, LOCAL_DB_FILE, SQL_SERVER, Se
 use crate::settings_keyboard::{self as keyboard, Recorded, ShortcutCommand, ShortcutRow, Slot};
 
 // ─── What the page needs from the app ────────────────────────────────────────
-
-/// The Windows Credential Manager (`ISecretStore`) - `dnnm_system::secrets::CredentialStore`, a stand-in in tests.
-pub trait SecretStore: Send + Sync {
-    fn read(&self, name: &str) -> Option<String>;
-    fn write(&self, name: &str, secret: &str) -> Result<(), String>;
-    fn delete(&self, name: &str) -> Result<(), String>;
-}
-
-impl SecretStore for secrets::CredentialStore {
-    fn read(&self, name: &str) -> Option<String> {
-        secrets::CredentialStore::read(self, name)
-    }
-
-    fn write(&self, name: &str, secret: &str) -> Result<(), String> {
-        secrets::CredentialStore::write(self, name, secret)
-    }
-
-    fn delete(&self, name: &str) -> Result<(), String> {
-        secrets::CredentialStore::delete(self, name)
-    }
-}
-
-/// Starting DNN Manager at sign-in - the scheduled task (`StartupTask`).
-pub trait SignInTask: Send + Sync {
-    /// The program the task starts; None when there is no task.
-    fn target(&self) -> Option<PathBuf>;
-    /// Why the task can't start `exe` (installed for this user only); None when it can.
-    fn refusal(&self, exe: &Path) -> Option<String>;
-    fn enable(&self, exe: &Path) -> Result<(), String>;
-    fn disable(&self) -> Result<(), String>;
-}
-
-/// The scheduled task of `dnnm_system::startup`.
-pub struct SystemSignIn;
-
-impl SignInTask for SystemSignIn {
-    fn target(&self) -> Option<PathBuf> {
-        dnnm_system::startup::get_target()
-    }
-
-    fn refusal(&self, exe: &Path) -> Option<String> {
-        dnnm_system::startup::refusal(exe)
-    }
-
-    fn enable(&self, exe: &Path) -> Result<(), String> {
-        dnnm_system::startup::enable(exe)
-    }
-
-    fn disable(&self) -> Result<(), String> {
-        dnnm_system::startup::disable()
-    }
-}
 
 type Work<A, R> = Arc<dyn Fn(A) -> R + Send + Sync>;
 
@@ -120,27 +74,23 @@ pub struct SettingsServices {
 }
 
 impl SettingsServices {
-    /// The real ones: the Credential Manager, the scheduled task, SQL Server, Docker, PowerShell, the registry.
-    pub fn system() -> Self {
+    /// The real ones: SQL Server, Docker, PowerShell, the registry - with the password store and the sign-in task given
+    /// (the stand-in IIS has its own).
+    pub fn system(secrets: Arc<dyn SecretStore>, sign_in: Arc<dyn SignInTask>) -> Self {
         Self {
-            secrets: Arc::new(secrets::CredentialStore),
-            sign_in: Arc::new(SystemSignIn),
-            test_database: Arc::new(|connection: DatabaseConnection| {
-                let options = DatabaseCheckOptions { server_only: true, ..DatabaseCheckOptions::new(true) };
-                dnnm_sql::provisioner::DatabaseProvisioner.check(&connection, &options, None)
-            }),
-            docker_status: Arc::new(|name: String| dnnm_sql::docker::status(&name, None)),
-            start_docker: Arc::new(|()| dnnm_system::prereq::start_docker_desktop()),
-            render_compose: Arc::new(|options: DockerOptions| dnnm_sql::docker::render(&options)),
-            iis_feature_states: Arc::new(|features: Vec<IisFeature>| {
-                dnnm_system::prereq::get_iis_feature_states(&features)
-            }),
+            secrets,
+            sign_in,
+            test_database: Arc::new(|connection: DatabaseConnection| prerequisites::test_server(&connection)),
+            docker_status: Arc::new(|name: String| prerequisites::docker_status(&name, None)),
+            start_docker: Arc::new(|()| prerequisites::start_docker_desktop()),
+            render_compose: Arc::new(|options: DockerOptions| prerequisites::render_compose(&options)),
+            iis_feature_states: Arc::new(|features: Vec<IisFeature>| prerequisites::get_iis_feature_states(&features)),
             shells: Arc::new(|()| {
                 dnnm_terminal::find_shells().user.iter().map(|s| (s.key.to_string(), s.name.to_string())).collect()
             }),
-            machine: Arc::new(|()| about::read_machine()),
-            open_folder: Arc::new(|folder: PathBuf| dnnm_infrastructure::shell::open_folder(&folder)),
-            data_folder: dnnm_infrastructure::paths::app_data_directory(),
+            machine: Arc::new(|()| read_machine()),
+            open_folder: Arc::new(|folder: PathBuf| dnnm_wiring::desktop::open_own_folder(&folder)),
+            data_folder: dnnm_wiring::app_data::app_data_directory(),
         }
     }
 }
@@ -156,14 +106,6 @@ pub struct SettingsInputs {
     pub offer_whats_new: bool,
     /// About's Update line, as the app's updater has it.
     pub update: UpdateStatus,
-}
-
-/// A toast's kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Notice {
-    Success,
-    Warning,
-    Error,
 }
 
 /// What the page asks the app to do.
@@ -779,12 +721,12 @@ impl SettingsPage {
         if problem.is_none() {
             // The sa password as typed: unchanged it keeps its saved row, changed it is encrypted now.
             if let Some(typed) = settings.rows().get("sqlServer.saPassword").cloned()
-                && !secrets::is_protected(&typed)
+                && !prerequisites::is_protected(&typed)
             {
                 let row = if typed == self.saved_sa {
                     rules::value(&self.saved, "sqlServer.saPassword")
                 } else {
-                    match secrets::protect(&typed) {
+                    match prerequisites::protect(&typed) {
                         Ok(protected) => protected,
                         Err(e) => {
                             self.show_problem(format!("Not saved - {e}"), None, cx);
@@ -794,7 +736,7 @@ impl SettingsPage {
                 };
                 settings.set("sqlServer.saPassword", row);
             }
-            problem = rules::first_problem(&settings);
+            problem = rules::first_problem(&settings, &self.saved);
         }
         if let Some((error, category)) = problem {
             self.show_problem(error, category, cx);
@@ -952,10 +894,6 @@ impl SettingsPage {
 
     /// Opens one of the folders with your files - made first when nothing has needed it yet.
     fn open_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
-        if let Err(e) = std::fs::create_dir_all(&folder) {
-            cx.emit(SettingsEvent::Toast(Notice::Error, format!("{} couldn't be made: {e}", folder.display())));
-            return;
-        }
         let open = self.services.open_folder.clone();
         off_thread(
             cx,
@@ -1007,10 +945,10 @@ impl SettingsPage {
 
 /// The saved sa password, decrypted - or what is wrong with it.
 fn decrypt(settings: &Settings) -> Result<String, String> {
-    secrets::unprotect(&rules::value(settings, "sqlServer.saPassword")).map_err(|_| {
+    prerequisites::unprotect(&rules::value(settings, "sqlServer.saPassword")).map_err(|_| {
         format!(
             "The settings have an SA password that can't be decrypted - it was encrypted by another user or on another computer, or its key is no longer in {}. Enter the password again below.",
-            secrets::store_name()
+            prerequisites::store_name()
         )
     })
 }
@@ -1224,6 +1162,7 @@ impl Render for SettingsPage {
                     .child(div().min_w_0().child(category.label())),
             );
         }
+        // Scrolls in a window too low for every category.
         let left = div()
             .flex()
             .flex_col()
@@ -1247,37 +1186,30 @@ impl Render for SettingsPage {
             Category::Help => self.render_help(cx),
             Category::About => self.render_about(cx),
         };
-        let right = div().id("settings-content").flex_1().min_w_0().overflow_y_scroll().child(
-            // 832 wide at most: with the 28 px of the page's padding beside it, 860 as before.
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(14.0))
-                .max_w(px(832.0))
-                .pad(px(24.0), px(0.0))
-                .when_some(self.env_warning.clone(), |d, text| {
-                    d.child(
-                        div()
-                            .pad(px(10.0), px(12.0))
-                            .rounded(theme.metrics.card_radius)
-                            .border_1()
-                            .border_color(c.warn_banner_border)
-                            .bg(c.warn_banner_bg)
-                            .child(text),
-                    )
-                })
-                .when_some(self.error.clone(), |d, error| {
-                    d.child(
-                        div()
-                            .flex()
-                            .items_start()
-                            .gap(px(icons::LABEL_GAP))
-                            .text_color(c.error_text)
-                            .child(ui::line_icon(Icon::Error, IconSize::Medium, c.error_text, cx))
-                            .child(error),
-                    )
-                })
-                .child(content),
+        let right = ui::focus::scroll_area(
+            "settings-content",
+            div().flex_1().min_w_0().child(
+                // 832 wide at most: with the 28 px of the page's padding beside it, 860 as before.
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(14.0))
+                    .max_w(px(832.0))
+                    .pad(px(24.0), px(0.0))
+                    .when_some(self.env_warning.clone(), |d, text| {
+                        d.child(
+                            div()
+                                .pad(px(10.0), px(12.0))
+                                .rounded(theme.metrics.card_radius)
+                                .border_1()
+                                .border_color(c.warn_banner_border)
+                                .bg(c.warn_banner_bg)
+                                .child(text),
+                        )
+                    })
+                    .children(dialog::field_error(self.error.clone().map(Into::into), cx))
+                    .child(content),
+            ),
         );
 
         let dirty = self.dirty;
@@ -1325,7 +1257,16 @@ impl Render for SettingsPage {
                             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(SettingsEvent::Close))),
                     ),
             )
-            .child(div().flex().flex_1().min_h_0().gap(px(48.0)).pad(px(0.0), px(28.0)).child(left).child(right))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .gap(px(48.0))
+                    .pad(px(0.0), px(28.0))
+                    .child(ui::focus::scroll_area("settings-categories", left))
+                    .child(right),
+            )
             .child(
                 div()
                     .flex()
@@ -1492,6 +1433,7 @@ impl SettingsPage {
         .child(
             div()
                 .flex()
+                .flex_wrap()
                 .gap(px(12.0))
                 .child(column(4.0).child(dialog::label("UI scale", cx)).child(self.combo(
                     "ui-scale",
@@ -2078,7 +2020,12 @@ impl SettingsPage {
         let theme = Theme::get(cx).clone();
         let c = theme.colors;
         let count = self.servers.as_ref().map_or(0, Vec::len);
-        let button = |id: &'static str, label: &'static str, tip: &'static str, enabled: bool, event: SettingsEvent, cx: &mut Context<Self>| {
+        let button = |id: &'static str,
+                      label: &'static str,
+                      tip: &'static str,
+                      enabled: bool,
+                      event: SettingsEvent,
+                      cx: &mut Context<Self>| {
             ui::button(id, label, ButtonKind::Secondary, enabled, cx)
                 .tip(tip)
                 .when(enabled, |b| b.on_click(cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(event.clone()))))
@@ -2087,7 +2034,14 @@ impl SettingsPage {
             .flex()
             .flex_wrap()
             .gap(px(8.0))
-            .child(button("servers-add", "Add server…", "A new server, as in FileZilla's Site Manager", true, SettingsEvent::AddServer, cx))
+            .child(button(
+                "servers-add",
+                "Add server…",
+                "A new server, as in FileZilla's Site Manager",
+                true,
+                SettingsEvent::AddServer,
+                cx,
+            ))
             .child(button(
                 "servers-import",
                 "Import…",
@@ -2106,13 +2060,9 @@ impl SettingsPage {
             ));
 
         let list = match &self.servers {
-            Err(e) => div()
-                .flex()
-                .items_start()
-                .gap(px(icons::LABEL_GAP))
-                .text_color(c.error_text)
-                .child(ui::line_icon(Icon::Error, IconSize::Medium, c.error_text, cx))
-                .child(div().min_w_0().child(format!("The servers couldn't be read: {e}"))),
+            Err(e) => {
+                dialog::field_error(Some(format!("The servers couldn't be read: {e}").into()), cx).unwrap_or_else(div)
+            }
             Ok(servers) if servers.is_empty() => hint(
                 "No servers yet. Add one, or import the sites you have in FileZilla: there, choose File → Export…, then Import… here.",
                 &theme,
@@ -2148,7 +2098,9 @@ impl SettingsPage {
                                     .flex_col()
                                     .flex_1()
                                     .min_w_0()
-                                    .child(div().font_weight(FontWeight::SEMIBOLD).truncate().child(server.name.clone()))
+                                    .child(
+                                        div().font_weight(FontWeight::SEMIBOLD).truncate().child(server.name.clone()),
+                                    )
                                     .child(
                                         div()
                                             .text_size(theme.text.hint)
@@ -2158,18 +2110,32 @@ impl SettingsPage {
                                     ),
                             )
                             .child(
-                                ui::button(SharedString::from(format!("server-edit-{}", server.id)), "Edit…", ButtonKind::Secondary, true, cx)
-                                    .tip(format!("Edit {}", server.name))
-                                    .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
-                                        cx.emit(SettingsEvent::EditServer(edit.clone()))
-                                    })),
+                                ui::button(
+                                    SharedString::from(format!("server-edit-{}", server.id)),
+                                    "Edit…",
+                                    ButtonKind::Secondary,
+                                    true,
+                                    cx,
+                                )
+                                .tip(format!("Edit {}", server.name))
+                                .on_click(cx.listener(
+                                    move |_, _: &ClickEvent, _, cx| cx.emit(SettingsEvent::EditServer(edit.clone())),
+                                )),
                             )
                             .child(
-                                ui::icon_button(SharedString::from(format!("server-delete-{}", server.id)), Icon::Delete, c.text_muted, true, cx)
-                                    .tip(format!("Delete {}…", server.name))
-                                    .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+                                ui::icon_button(
+                                    SharedString::from(format!("server-delete-{}", server.id)),
+                                    Icon::Delete,
+                                    c.text_muted,
+                                    true,
+                                    cx,
+                                )
+                                .tip(format!("Delete {}…", server.name))
+                                .on_click(cx.listener(
+                                    move |_, _: &ClickEvent, _, cx| {
                                         cx.emit(SettingsEvent::DeleteServer(delete.clone()))
-                                    })),
+                                    },
+                                )),
                             ),
                     );
                 }
@@ -2200,8 +2166,7 @@ impl SettingsPage {
 
         let mut list = div().flex().flex_col();
         for (i, row) in shown.iter().enumerate() {
-            let recording_slot =
-                self.recording.as_ref().filter(|(id, _)| *id == row.command.id).map(|(_, slot)| *slot);
+            let recording_slot = self.recording.as_ref().filter(|(id, _)| *id == row.command.id).map(|(_, slot)| *slot);
             let reset_id = row.command.id.clone();
             // Each shortcut a chip (a click records a new one in its place); "+" records another after them. While
             // recording, the chip being changed - or the new one - says so.
@@ -2283,28 +2248,23 @@ impl SettingsPage {
                             }),
                     )
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .flex_none()
-                            .child(div().w(px(200.0)).child(keys))
-                            .child(
-                                div().w(px(36.0)).flex().justify_end().child(
-                                    ui::icon_button(
-                                        SharedString::from(format!("reset-shortcut-{i}")),
-                                        Icon::Reset,
-                                        c.text_primary,
-                                        custom,
-                                        cx,
-                                    )
-                                    .tip(row.reset_tip())
-                                    .when(custom, |b| {
-                                        b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                            this.reset_shortcut(&reset_id, cx)
-                                        }))
-                                    }),
-                                ),
+                        div().flex().items_center().flex_none().child(div().w(px(200.0)).child(keys)).child(
+                            div().w(px(36.0)).flex().justify_end().child(
+                                ui::icon_button(
+                                    SharedString::from(format!("reset-shortcut-{i}")),
+                                    Icon::Reset,
+                                    c.text_primary,
+                                    custom,
+                                    cx,
+                                )
+                                .tip(row.reset_tip())
+                                .when(custom, |b| {
+                                    b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        this.reset_shortcut(&reset_id, cx)
+                                    }))
+                                }),
                             ),
+                        ),
                     ),
             );
         }

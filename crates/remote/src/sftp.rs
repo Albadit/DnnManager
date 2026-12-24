@@ -95,7 +95,9 @@ impl Sftp {
         let checker = Checker { expected: None, seen: seen.clone() };
         let address = (env.host.clone(), env.port);
         // The key is refused on purpose: only read, nothing sent.
-        let _ = rt.block_on(async { tokio::time::timeout(CONNECT_WITHIN, client::connect(config(), address, checker)).await });
+        let _ = rt.block_on(async {
+            tokio::time::timeout(CONNECT_WITHIN, client::connect(config(), address, checker)).await
+        });
         let key = seen.lock().ok().and_then(|s| s.clone());
         key.ok_or_else(|| "the server didn't answer as an SSH server".to_string())
     }
@@ -241,7 +243,9 @@ impl RemoteFs for SftpFs {
                     let entries = match read {
                         Ok(entries) => entries,
                         // Not made yet on the server: nothing there.
-                        Err(e) if relative.is_empty() && status(&e) == Some(StatusCode::NoSuchFile) => return Ok(found),
+                        Err(e) if relative.is_empty() && status(&e) == Some(StatusCode::NoSuchFile) => {
+                            return Ok(found);
+                        }
                         Err(e) => return Err(remote_error(e)),
                     };
                     for entry in entries {
@@ -311,7 +315,11 @@ impl RemoteFs for SftpFs {
         cancel: &CancelToken,
     ) -> Result<(), RemoteError> {
         let (folder, name) = split(path);
-        let partial = if folder.ends_with('/') { format!("{folder}.{name}.dnnm-part") } else { format!("{folder}/.{name}.dnnm-part") };
+        let partial = if folder.ends_with('/') {
+            format!("{folder}.{name}.dnnm-part")
+        } else {
+            format!("{folder}/.{name}.dnnm-part")
+        };
         self.rt.block_on(async {
             if !folder.is_empty() {
                 self.make_folders(folder).await?;

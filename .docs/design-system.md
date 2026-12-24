@@ -96,7 +96,7 @@ or the right.
 | Table header | `header_bg`, `text_muted` semibold, padding 8 × 6, line under it | `ProjectsPage` |
 | Table cell | padding 8 × 0; a column as wide as its widest text + 16, at least its minimum | `Widths::measure` |
 | Window buttons | Windows and Linux: ours at the right, 46 wide; close turns `#C42B1C` with a white icon on hover. macOS: the system's traffic lights at the left (12, 11 - centred in the bar), ours left out, the logo starting 78 px in (`MAC_CAPTION`) | `Workspace::render_title_bar`, `main` (`traffic_light_position`) |
-| Command center | 26 high, radius 6, `command_center_*` colours, 38 % of the window, at most 600 | `Workspace::render_title_bar` |
+| Command center | 26 high, radius 6, `command_center_*` colours, 38 % of the window, at most 600 and never over the title bar's buttons; hidden when less than 60 is left | `Workspace::render_title_bar` |
 | Title bar dragging | The bar is Windows' caption (`WindowControlArea::Drag`) and `.occlude()`d, so the workspace's focus handling doesn't swallow the press; every button on it is `.occlude()`d too, so a press there is a click, not a move | `Workspace::render_title_bar` |
 | Info tip | A 12 px muted ⓘ beside a title or label, its explanation in a tooltip; centred on the line and then lowered about a tenth of the text's size (1 px beside a label, 2 beside a page's title, `ui::info_tip_drop`), so it sits in the middle of the letters as seen rather than on the capitals | `ui::info_tip`, `ui::with_tip`, `ui::with_tip_sized`, `ui::dialog::frame_with_tip` |
 | Select | The box with a chevron; the list an overlay (`deferred` + `anchored`) under it, at least as wide as the box, scrolling past 320 px with a scroll bar (a 6 px `scroll_thumb` thumb in a 12 px strip at its right, as tall as the share seen, 8 px and `scroll_thumb_hover` under the mouse or while dragged; drag it, or press beside it to jump there). A press on the box focuses and opens it; Down / Up / Enter / Space open it from the keyboard, Up / Down / Home / End / Page Up / Page Down move the highlight (one highlight for mouse and keys), Enter or Space choose, Esc shuts the list (then the dialog), a press outside shuts it. Rows can include group headings (muted, bold, skipped by the keys and the mouse; the options under them indented 20 px), an option can have a tip, and the box can have a tip that is hidden while the list is open. The compact look is 24 px high with caption text, used by the Logs pickers. Every select in the app is this one: dialogs, Settings, the Logs pickers | `ui::dialog::{select, select_rows, SelectRow, SelectLook}`, `ui::scrollbar` |
@@ -135,13 +135,17 @@ Everything works without the mouse (`ui::focus`):
   `hover_bg` inside for a control without a background; a tab shows it on its underline. Only while the keyboard
   is in use - from a Tab or a key press on a control until the next mouse press. A mouse press clicks a control
   without taking the focus.
+- **In view**: Tab scrolls to the control it moves to. A control says where it is (`ui::focus::revealed`, part of
+  `focusable`), and each area around it scrolls: `ui::focus::scroll_area(id, div)` for a page or a dialog's body,
+  `focus::reveals(div, &handle)` where the view has the scroll handle already. Don't write `overflow_y_scroll()`
+  around controls without one of the two.
 - **Layers** (`ui::focus::trap`): Settings / Troubleshoot, dialogs, prompts, the palette, the tour, menus and the
   Columns popup hold the focus while open - Tab goes round their controls only. Opening, one takes the focus (its
   first control from the keyboard, unless it took it itself); closing, it gives it back to what had it.
 - **Menus**: open on their first item from the keyboard; Down / Up and Tab move, Enter or Space runs an item or
   opens a submenu (its items come next), Esc closes.
 - **The projects table** is one tab stop: Up / Down choose the row (a 2 px `focus_border` bar at its left while
-  the table has the keyboard), Enter opens it, Space ticks, Right / Left expand, F5 starts, Shift+F10 its menu. The
+  the table has the keyboard, kept in view; the table's border has the colour until a row is chosen), Enter opens it, Space ticks, Right / Left expand, F5 starts, Shift+F10 its menu. The
   details take the keyboard as they open; Esc goes back to the same row.
 - **The terminal** keeps Tab and Shift+Tab for the shell; Ctrl+J (hide the panel) leaves it.
 - **Each OS's keys** (`ui::keys::Os`): the app's shortcuts are bound as `secondary-…` - Ctrl, ⌘ on macOS - except
@@ -229,4 +233,3 @@ They play only while Settings → General's "Play animations" is on and Windows'
 - Drop shadows are GPUI's presets (`shadow_md`, `shadow_lg`, `shadow_xl`).
 - Windows high-contrast themes.
 - Screen readers: GPUI 0.2.2 has no accessibility tree, so the keyboard works but nothing is announced.
-- UI scale (Settings → General) is saved but not applied; GPUI follows the display's scaling.
