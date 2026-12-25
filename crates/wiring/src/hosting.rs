@@ -1,8 +1,8 @@
 //! What Clone, Host existing, Import and Set up docker-compose act on: the traits of
 //! `dnnm_application::use_cases::hosting` implemented with the SQL, DNN, Windows and IIS crates - the local container
 //! through sqlcmd (`SqlServerService`), SqlPackage, BACKUP DATABASE on another server, the site copier and zip, and the
-//! parts of `WebConfigs/WebConfigService.cs` these need that no other crate has: reading SiteSqlServer with the
-//! clone's messages, removing the URL Rewrite section, switching HTTPS redirect rules off, and the loopback address.
+//! web.config parts these need that no other crate has: reading SiteSqlServer with the clone's messages, removing the
+//! URL Rewrite section, switching HTTPS redirect rules off, and the loopback address.
 //!
 //! web.config is changed in place: only the bytes of what changes are rewritten, through a file next to it that then
 //! takes its place - never half a web.config. The C# rewrites the whole document with XDocument.
@@ -20,7 +20,8 @@ use dnnm_application::use_cases::hosting::{
 };
 use dnnm_application::use_cases::sql_container::SqlContainer;
 use dnnm_domain::DatabaseConfig;
-use dnnm_infrastructure::web_config::{self, has_link, is_inside, load_site_xml, normalize};
+use dnnm_infrastructure::web_config::{self, has_link, is_inside, load_site_xml, normalize, split_pairs};
+use dnnm_sql::connection_strings::quote;
 use dnnm_sql::container::SqlServerService;
 use dnnm_sql::provisioner::DatabaseProvisioner;
 use dnnm_sql::tester::{SqlClientTester, SqlConnectionTester};
@@ -29,6 +30,7 @@ use dnnm_sql::{
 };
 
 use crate::Services;
+use crate::setup_project::iis_features;
 
 /// A local server either answers at once or isn't running.
 const CONNECT_TIMEOUT_SECONDS: u64 = 5;
@@ -62,20 +64,6 @@ pub fn hosting_deps(services: &Services) -> Result<HostingDeps, String> {
         files: Arc::new(Files),
         machine: Arc::new(Pc { features: iis_features(&services.settings) }),
     })
-}
-
-/// `iis.requiredFeatures` of the settings - each item's `name` and `label` row - or the defaults.
-fn iis_features(settings: &Settings) -> Vec<dnnm_system::prereq::IisFeature> {
-    let key = "iis.requiredFeatures";
-    let count: usize = settings.rows().get(key).and_then(|c| c.parse().ok()).unwrap_or(0);
-    let listed: Vec<_> = (0..count)
-        .filter_map(|i| {
-            let name = settings.rows().get(&format!("{key}[{i}].name"))?.clone();
-            let label = settings.rows().get(&format!("{key}[{i}].label")).cloned().unwrap_or_else(|| name.clone());
-            Some(dnnm_system::prereq::IisFeature { name, label })
-        })
-        .collect();
-    if settings.rows().contains_key(key) { listed } else { dnnm_system::prereq::default_features() }
 }
 
 fn to_site(c: &SiteSql) -> SiteSqlConnection {
@@ -435,54 +423,6 @@ fn site_sql_server_raw(web_config: &Path) -> Result<(Option<String>, PathBuf), S
     }
 }
 
-/// `key=value` pairs of a connection string, quotes honoured; None when a quote isn't closed.
-fn pairs(text: &str) -> Option<Vec<(String, String)>> {
-    let mut out = Vec::new();
-    let mut chars = text.chars().peekable();
-    loop {
-        while chars.peek().is_some_and(|c| *c == ';' || c.is_whitespace()) {
-            chars.next();
-        }
-        if chars.peek().is_none() {
-            return Some(out);
-        }
-        let key: String = chars.by_ref().take_while(|c| *c != '=').collect();
-        while chars.peek().is_some_and(|c| c.is_whitespace()) {
-            chars.next();
-        }
-        let mut value = String::new();
-        if let Some(quote @ ('\'' | '"')) = chars.peek().copied() {
-            chars.next();
-            let mut closed = false;
-            while let Some(c) = chars.next() {
-                if c == quote {
-                    if chars.peek() == Some(&quote) {
-                        chars.next();
-                        value.push(quote);
-                        continue;
-                    }
-                    closed = true;
-                    break;
-                }
-                value.push(c);
-            }
-            if !closed {
-                return None;
-            }
-        } else {
-            while let Some(&c) = chars.peek() {
-                if c == ';' {
-                    break;
-                }
-                value.push(c);
-                chars.next();
-            }
-            value = value.trim_end().to_string();
-        }
-        out.push((key.trim().to_string(), value));
-    }
-}
-
 /// Which of SqlConnectionStringBuilder's keys `key` is, by its synonyms.
 fn canonical(key: &str) -> &'static str {
     match key.to_ascii_lowercase().as_str() {
@@ -492,17 +432,6 @@ fn canonical(key: &str) -> &'static str {
         "user id" | "uid" | "user" => "user id",
         "password" | "pwd" => "password",
         _ => "",
-    }
-}
-
-fn quote(value: &str) -> String {
-    let plain = value.chars().all(|c| !matches!(c, '"' | '\'' | '=' | ';') && !c.is_whitespace() && !c.is_control());
-    if plain {
-        value.to_string()
-    } else if value.contains('"') && !value.contains('\'') {
-        format!("'{value}'")
-    } else {
-        format!("\"{}\"", value.replace('"', "\"\""))
     }
 }
 
@@ -520,7 +449,7 @@ pub fn read_site_sql_server(web_config: &Path) -> Result<SiteSql, String> {
     if raw.trim().is_empty() {
         return Err(format!("SiteSqlServer connectionString attribute is empty in {source}."));
     }
-    let Some(pairs) = pairs(&raw) else {
+    let Some(pairs) = split_pairs(&raw) else {
         return Err(format!(
             "Failed to parse the SiteSqlServer connection string in {source}: a quoted value isn't closed."
         ));
@@ -550,7 +479,9 @@ pub fn use_loopback_address(web_config: &Path) -> Result<bool, String> {
     }
     let (raw, _) = site_sql_server_raw(web_config)?;
     let Some(raw) = raw.filter(|r| !r.trim().is_empty()) else { return Ok(false) };
-    let Some(mut pairs) = pairs(&raw) else { return Err("The SiteSqlServer connection string can't be read.".into()) };
+    let Some(mut pairs) = split_pairs(&raw) else {
+        return Err("The SiteSqlServer connection string can't be read.".into());
+    };
     let Some(at) = pairs.iter().rposition(|(k, _)| canonical(k) == "data source") else { return Ok(false) };
     let reached = dnnm_sql::connection_strings::reachable(&pairs[at].1);
     if reached == pairs[at].1 {

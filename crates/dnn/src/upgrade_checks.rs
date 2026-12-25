@@ -1,6 +1,5 @@
-//! The checks after each upgrade step, and the diagnostics when one fails (`src/DnnManager.Infrastructure/Dnn/
-//! DnnUpgradeChecks.cs`, `IDnnUpgradeChecks`): the database read through `SiteSql`, the site through HTTP as a visitor
-//! and as the accounts given, DNN's logs from its folder, and Windows' event logs.
+//! The checks after each upgrade step, and the diagnostics when one fails: the database read through `SiteSql`, the
+//! site through HTTP as a visitor and as the accounts given, DNN's logs from its folder, and Windows' event logs.
 //!
 //! The C# reads the event logs with .NET's EventLogReader; the port asks System32's `wevtutil.exe qe` for the same
 //! XPath query, rendered as XML, and reads it with roxmltree.

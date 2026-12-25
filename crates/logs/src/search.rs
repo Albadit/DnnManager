@@ -1,5 +1,4 @@
-//! The bottom panel's Find bar (`SearchQuery` in `PanelSearch.cs`, `LogView.Find`): Match Case, Whole Word and Regex
-//! over a log's lines.
+//! The bottom panel's Find bar: Match Case, Whole Word and Regex over a log's lines.
 //!
 //! Differences from .NET's regex, which the C# uses: Rust's `regex` has no backtracking, so a pattern can't run away
 //! and needs no per-line timeout (the whole pass keeps the C#'s 250 ms budget); look-around and backreferences aren't

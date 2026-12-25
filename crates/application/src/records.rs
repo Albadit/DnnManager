@@ -1,5 +1,4 @@
-//! How DNN Manager set each project up (`ProjectRecord`, `IProjectRecords` in `Abstractions/DnnInstall.cs`): a row of
-//! `dnnmanager.db`'s `projects` table, shared with the WPF app.
+//! How DNN Manager set each project up: a row of `dnnmanager.db`'s `projects` table, shared with the WPF app.
 
 /// How DNN was installed (`DnnInstallMode`), as the table writes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

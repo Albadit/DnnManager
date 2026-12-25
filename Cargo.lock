@@ -1925,6 +1925,7 @@ name = "dnnm-keepwarm"
 version = "2.0.5"
 dependencies = [
  "dnnm-application",
+ "dnnm-infrastructure",
  "log",
  "rusqlite",
  "tempfile",
@@ -1978,7 +1979,6 @@ dependencies = [
  "base64 0.23.1",
  "dnnm-application",
  "dnnm-infrastructure",
- "futures-util",
  "getrandom 0.4.3",
  "hmac 0.13.0",
  "md-5 0.11.0",
@@ -2016,6 +2016,7 @@ dependencies = [
 name = "dnnm-terminal"
 version = "2.0.5"
 dependencies = [
+ "dnnm-infrastructure",
  "futures",
  "gpui",
  "windows 0.62.2",
@@ -2053,7 +2054,6 @@ dependencies = [
  "dnnm-remote",
  "dnnm-sql",
  "dnnm-system",
- "getrandom 0.4.3",
  "log",
  "roxmltree 0.21.2",
  "tempfile",

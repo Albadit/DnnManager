@@ -1,5 +1,5 @@
 //! Edit host names joined to IIS and SQL Server (`EditBindingsUseCase`, `ProjectEdits.EditBindings`), with the texts
-//! the app offers it with (`ProjectView.xaml`, `MainWindow.Commands.cs`).
+//! the app offers it with.
 
 use std::sync::Arc;
 
@@ -11,11 +11,11 @@ use dnnm_application::use_cases::edit_bindings::{
 use crate::Services;
 use crate::rename_project::SqlSiteDatabases;
 
-/// The command palette's entry (`MainWindow.Commands.cs`).
+/// The command palette's entry.
 pub const COMMAND_ID: &str = "project.editBindings";
 pub const COMMAND: &str = "Edit host names…";
 pub const COMMAND_KEYWORDS: &str = "bindings port hostname domain alias iis";
-/// The Details' IIS tab (`ProjectView.xaml`).
+/// The Details' IIS tab.
 pub const BUTTON: &str = "Edit host names…";
 pub const BUTTON_TOOLTIP: &str = "The host names and ports the site answers on - DNN's portal aliases follow";
 

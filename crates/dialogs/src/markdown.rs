@@ -1,6 +1,6 @@
-//! The Markdown of DNN Manager's release notes as GPUI elements - `Controls/MarkdownDocument.cs`: headings (`#` to
-//! `###`), bullet lists (nested by indentation), paragraphs, and in the text `**bold**`, `*italic*`, `` `code` `` and
-//! `[links](…)`. Only what the notes use - not a full Markdown reader (no tables: the C# doesn't render them either).
+//! The Markdown of DNN Manager's release notes as GPUI elements: headings (`#` to `###`), bullet lists (nested by
+//! indentation), paragraphs, and in the text `**bold**`, `*italic*`, `` `code` `` and `[links](…)`. Only what the notes
+//! use - not a full Markdown reader (no tables: the C# doesn't render them either).
 //!
 //! Also the guide's and the tour's text with its `**bold**` parts (`GuideDialog.AddText`).
 

@@ -1,7 +1,6 @@
-//! The tour of the window - `Controls/GuidedTour.xaml(.cs)` with its stops from `MainWindow.Help.cs`: the window dimmed
-//! but for one part at a time, ringed in blue, with a card beside it saying what it is for. Back / Next (← / →), Skip
-//! tour (Esc), Finish on the last. While it is open nothing under it can be clicked; it follows the part as the window
-//! is resized.
+//! The tour of the window: the window dimmed but for one part at a time, ringed in blue, with a card beside it saying
+//! what it is for. Back / Next (← / →), Skip tour (Esc), Finish on the last. While it is open nothing under it can be
+//! clicked; it follows the part as the window is resized.
 //!
 //! The app knows where its parts are: it puts a [`target`] marker inside each part (an absolutely placed canvas that
 //! records the part's bounds every frame into the shared [`TourTargets`]), and the overlay - over the whole window -

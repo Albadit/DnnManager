@@ -1,8 +1,6 @@
-//! The queries the upgrade's analyser and checks run on a site's database (`DnnSiteInspector` and `DnnUpgradeChecks`
-//! in `src/DnnManager.Infrastructure/Dnn/`) - a trait here, implemented where SQL Server is reached (another crate).
-//! Every table name goes with DNN's object qualifier (`DnnTables.QualifierAsync` / `DnnTables.Name`); a table an older
-//! DNN doesn't have counts as none. Err: the database couldn't be reached or a query failed - its message, first line
-//! first.
+//! The queries the upgrade's analyser and checks run on a site's database - a trait here, implemented where SQL Server
+//! is reached (another crate). Every table name goes with DNN's object qualifier; a table an older DNN doesn't have
+//! counts as none. Err: the database couldn't be reached or a query failed - its message, first line first.
 
 use std::collections::BTreeMap;
 

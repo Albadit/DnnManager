@@ -1,7 +1,7 @@
-//! DNN's folders against the account its app pool runs as (`FolderInspector.cs`): whether each is there, read-only,
-//! and whether the account may write to it by the folder's ACL. The account's own entries count, and those of the
-//! groups every app pool identity is in (IIS_IUSRS, Users, Authenticated Users, Everyone); a deny wins. That is what
-//! the ACL grants - not a sign-in as the account.
+//! DNN's folders against the account its app pool runs as: whether each is there, read-only, and whether the account
+//! may write to it by the folder's ACL. The account's own entries count, and those of the groups every app pool
+//! identity is in (IIS_IUSRS, Users, Authenticated Users, Everyone); a deny wins. That is what the ACL grants - not a
+//! sign-in as the account.
 
 use std::path::Path;
 

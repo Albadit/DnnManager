@@ -1,5 +1,4 @@
-//! The Terminal tab of the bottom panel: the shown terminal, and the list of terminals on the right - ports the
-//! terminal parts of `Presentation/Controls/TerminalPanel.xaml(.cs)`.
+//! The Terminal tab of the bottom panel: the shown terminal, and the list of terminals on the right.
 //!
 //! In the list: a click selects a terminal and puts the keyboard on it; a second click (or Enter) goes into the
 //! terminal; F2 or a double-click renames it, Del closes it, Alt+Up / Alt+Down move it; the right-click menu has
@@ -151,11 +150,6 @@ impl TerminalPanelView {
         self.terminal_style = terminal_style;
         self.colors = colors;
         cx.notify();
-    }
-
-    /// Shells are open - closing the window ends what runs in them.
-    pub fn open_terminals(&self) -> usize {
-        self.tabs.len()
     }
 
     /// The shown terminal's view.

@@ -1,7 +1,7 @@
-//! Ports `Presentation/Unelevated.cs`: starts a program as the signed-in user - not with DNN Manager's administrator
-//! rights: handed to the desktop's shell (Explorer, which runs as the user), as Windows' own "run as the user" does. For
-//! programs DNN Manager opens for the user (an editor), which have no need of its rights - and which, installed in the
-//! user's own folders, any program of theirs could have changed.
+//! Starts a program as the signed-in user - not with DNN Manager's administrator rights: handed to the desktop's shell
+//! (Explorer, which runs as the user), as Windows' own "run as the user" does. For programs DNN Manager opens for the
+//! user (an editor), which have no need of its rights - and which, installed in the user's own folders, any program of
+//! theirs could have changed.
 //!
 //! Unlike the terminal's restricted token (`dnnm-terminal`'s `token.rs`), which keeps DNN Manager's sign-in session and
 //! profile, this is the user's own everyday Explorer starting the program - as the C# does.

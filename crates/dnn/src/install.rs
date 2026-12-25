@@ -1,14 +1,5 @@
-//! What belongs with DNN's unattended install (`src/DnnManager.Application/Abstractions/DnnInstall.cs`): how a project's
-//! DNN is installed, the site an install talks to, the host account and website it creates, and DNN's rules for them.
-
-/// How a new project's DNN gets installed (`DnnInstallMode`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DnnInstallMode {
-    /// DNN Manager runs DNN's own unattended install: the first visit shows the new site.
-    Automatic,
-    /// DNN's installation wizard, filled in by the user on the first visit - DNN's normal behaviour.
-    Manual,
-}
+//! What belongs with DNN's unattended install: how a project's DNN is installed, the site an install talks to, the host
+//! account and website it creates, and DNN's rules for them.
 
 /// The site an automatic install talks to: requests go to this machine on `port` with `alias` as the host name - the IIS
 /// binding routes them - so the install doesn't depend on the host name resolving (`DnnSiteAddress`).
@@ -119,7 +110,7 @@ pub fn generate_password(length: usize) -> String {
 }
 
 /// A uniform random number below `n`, from the system's cryptographic generator (`RandomNumberGenerator.GetInt32`).
-fn random_below(n: usize) -> usize {
+pub fn random_below(n: usize) -> usize {
     let n = n as u64;
     let zone = u64::MAX - u64::MAX % n;
     loop {

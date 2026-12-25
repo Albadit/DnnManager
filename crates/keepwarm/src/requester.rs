@@ -1,7 +1,7 @@
-//! Sends keep-warm requests - `KeepWarmRequester.cs`: a plain GET to the site on this machine ([`LocalSiteTarget`]) -
-//! no browser, no proxy, no redirect followed by itself. Each site keeps the cookies it was given, so DNN doesn't hand
-//! out a new anonymous cookie (or session) for every request. Only the start of a response is read. A page of DNN's
-//! installer is never requested, whatever asks for it.
+//! Sends keep-warm requests: a plain GET to the site on this machine ([`LocalSiteTarget`]) - no browser, no proxy, no
+//! redirect followed by itself. Each site keeps the cookies it was given, so DNN doesn't hand out a new anonymous
+//! cookie (or session) for every request. Only the start of a response is read. A page of DNN's installer is never
+//! requested, whatever asks for it.
 
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read};

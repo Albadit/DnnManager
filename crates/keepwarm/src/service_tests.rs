@@ -1,5 +1,4 @@
-//! The service against a web server of the test's own on 127.0.0.1 and a database in a temporary folder - the
-//! service tests of `KeepWarmTests.cs`.
+//! The service against a web server of the test's own on 127.0.0.1 and a database in a temporary folder.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

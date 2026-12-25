@@ -1,7 +1,7 @@
-//! What a site's database says, for its Details (`DatabaseInspector.cs`'s records) - and the trait the app implements
-//! to read it, with the site's own web.config connection (its login, or Windows authentication as DNN Manager's
-//! user), never DNN Manager's settings. Read-only: SELECTs and server properties. The queries, word for word as the
-//! C# runs them, are in [`queries`]; this crate runs none of them (the SQL client is another crate's).
+//! What a site's database says, for its Details - and the trait the app implements to read it, with the site's own
+//! web.config connection (its login, or Windows authentication as DNN Manager's user), never DNN Manager's settings.
+//! Read-only: SELECTs and server properties. The queries, word for word as the C# runs them, are in [`queries`]; this
+//! crate runs none of them (the SQL client is another crate's).
 
 use std::collections::BTreeMap;
 

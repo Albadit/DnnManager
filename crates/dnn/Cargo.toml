@@ -1,6 +1,6 @@
 [package]
 name = "dnnm-dnn"
-description = "DNN releases, packages, installs and upgrades for DNN Manager (the C# Github and Dnn folders of DnnManager.Infrastructure, and Application/Upgrades)."
+description = "DNN releases, packages, installs and upgrades for DNN Manager."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,6 +1,5 @@
-//! Rename project joined to IIS, SQL Server, web.config, the projects folder and `dnnmanager.db`
-//! (`RenameProjectUseCase.cs`, `ProjectEdits.Rename`), with the texts the app offers it with (`ProjectMenu.cs`,
-//! `ProjectView.xaml`, `MainWindow.Commands.cs`).
+//! Rename project joined to IIS, SQL Server, web.config, the projects folder and `dnnmanager.db`, with the texts the
+//! app offers it with.
 //!
 //! Also what Edit host names shares: the site's database through `dnnm-sql` and web.config ([`SqlSiteDatabases`]),
 //! with Change connection's `database_of`, `to_sql` and `write_site_sql_server`.
@@ -16,7 +15,6 @@ use dnnm_application::use_cases::rename_project::{
 };
 use dnnm_infrastructure::app_db::ProjectTable;
 use dnnm_keepwarm::KeepWarmRecords;
-use dnnm_sql::SqlServerAddress;
 use dnnm_sql::connection_strings;
 use dnnm_sql::provisioner::DatabaseProvisioner;
 
@@ -24,13 +22,13 @@ use crate::Services;
 use crate::backups::SqlSettings;
 use crate::change_database_connection::{to_sql, write_site_sql_server};
 
-/// The command palette's entry (`MainWindow.Commands.cs`).
+/// The command palette's entry.
 pub const COMMAND_ID: &str = "project.rename";
 pub const COMMAND: &str = "Rename project…";
 pub const COMMAND_KEYWORDS: &str = "name folder iis site app pool";
-/// The project's menu (`ProjectMenu.cs`).
+/// The project's menu.
 pub const MENU_ITEM: &str = "Rename…";
-/// The Details' General tab (`ProjectView.xaml`).
+/// The Details' General tab.
 pub const BUTTON: &str = "Rename…";
 pub const BUTTON_TOOLTIP: &str =
     "Rename the project: its folder, IIS site and app pool - and its host name and database if you like";
@@ -178,11 +176,11 @@ impl SiteDatabases for SqlSiteDatabases {
     }
 
     fn may_sign_in_as_user(&self, server: &str) -> bool {
-        SqlServerAddress::may_sign_in_as_user(server, &self.0.database_server())
+        dnnm_sql::address::may_sign_in_as_user(server, &self.0.database_server())
     }
 
     fn sign_in_question(&self, server: &str, why: &str) -> String {
-        SqlServerAddress::sign_in_question(server, why)
+        dnnm_sql::address::sign_in_question(server, why)
     }
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "dnnm-ui"
-description = "DNN Manager's theme and controls for GPUI - the design tokens of Themes/*.xaml and the control styles of Themes/Controls."
+description = "DNN Manager's theme and controls for GPUI: the design tokens and the shared controls."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

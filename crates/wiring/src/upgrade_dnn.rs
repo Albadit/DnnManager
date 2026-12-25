@@ -1,8 +1,8 @@
 //! Upgrade DNN joined to what it acts on (`UpgradeDnnUseCase`'s collaborators in the C# app's DI): the site inspector,
 //! the analyser, the checks, DNN's installer and its packages from `dnnm-dnn`; SQL Server through `dnnm-sql` (the
 //! [`SiteSql`] and [`InstallerSql`] queries of `DnnSiteInspector`, `DnnUpgradeChecks` and `DnnInstaller`); each step's
-//! backup and its way back through Export and Restore backup. The texts of its menu item, button and operation
-//! (`ProjectMenu.cs`, `ProjectView.xaml`, `ProjectEdits.UpgradeDnn`, `MainWindow.Commands.cs`), word for word.
+//! backup and its way back through Export and Restore backup. The texts of its menu item, button and operation, word
+//! for word.
 //!
 //! The use case reads the site's database from its web.config (the C#'s `LocalSqlContainer.DatabaseOf` signs a
 //! container database in as the container's user; the site's own login, db_owner of its database, reads the same).
@@ -50,7 +50,7 @@ pub mod texts {
     pub const COMMAND: &str = "project.upgradeDnn";
     /// The command palette's search words.
     pub const COMMAND_KEYWORDS: &str = "update version release newer platform backup";
-    /// The Details' button's tooltip (`ProjectView.xaml`).
+    /// The Details' button's tooltip.
     pub const BUTTON_TOOLTIP: &str = "To a newer DNN, with a backup before each step";
     // The project header's More button mentions it: "More actions: logs, clear cache, export, backups, upgrade".
 
@@ -230,11 +230,11 @@ impl UpgradeSystem for DnnUpgrades {
     }
 
     fn may_sign_in_as_user(&self, server: &str) -> bool {
-        dnnm_sql::SqlServerAddress::may_sign_in_as_user(server, &database_server(&self.services.settings))
+        dnnm_sql::address::may_sign_in_as_user(server, &database_server(&self.services.settings))
     }
 
     fn sign_in_question(&self, server: &str, why: &str) -> String {
-        dnnm_sql::SqlServerAddress::sign_in_question(server, why)
+        dnnm_sql::address::sign_in_question(server, why)
     }
 
     fn plan(&self, site_name: &str, directory: &Path, target: DnnNumber) -> UpgradePlan {

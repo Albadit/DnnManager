@@ -28,11 +28,6 @@ impl LocalDateTime {
         format!("{:04}{:02}{:02}", self.year, self.month, self.day)
     }
 
-    /// The same calendar day.
-    pub fn same_day(&self, other: &Self) -> bool {
-        (self.year, self.month, self.day) == (other.year, other.month, other.day)
-    }
-
     /// `14:03:27`.
     pub fn hms(&self) -> String {
         format!("{:02}:{:02}:{:02}", self.hour, self.minute, self.second)

@@ -1,5 +1,4 @@
-//! The app's own warnings and errors to the daily log file (`DailyLogFileLoggerProvider` in
-//! `DnnManager.Infrastructure/Files/DailyLogFileLogger.cs`), as a backend of the `log` crate:
+//! The app's own warnings and errors to the daily log file, as a backend of the `log` crate:
 //!
 //! ```text
 //! 14:58:19 [warning] iis: Could not read IIS site states
@@ -14,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use log::{Level, LevelFilter, Log, Metadata, Record};
+use log::{Level, Log, Metadata, Record};
 
 use crate::daily_file::DailyLogFile;
 
@@ -29,13 +28,6 @@ pub struct FileLogger {
 impl FileLogger {
     pub fn new(file: Arc<DailyLogFile>) -> Self {
         Self { file, last_written: Mutex::new(HashMap::new()) }
-    }
-
-    /// Makes it the process's logger - once, at start (`builder.Logging…AddSingleton<ILoggerProvider, …>`).
-    pub fn init(file: Arc<DailyLogFile>) -> Result<(), log::SetLoggerError> {
-        log::set_boxed_logger(Box::new(Self::new(file)))?;
-        log::set_max_level(LevelFilter::Warn);
-        Ok(())
     }
 }
 

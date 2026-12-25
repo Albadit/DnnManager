@@ -1,6 +1,6 @@
 //! Paths in Source Control: the ignore and protect rules (simple globs), and where a project file goes on the server
-//! (the mappings). A project path is relative and `/`-separated whatever the OS (`Portals/0/skin.css`); compared
-//! without regard to case, as Windows and IIS treat them.
+//! (the mappings). A project path is relative and `/`-separated whatever the OS; compared without regard to case, as
+//! Windows and IIS treat them.
 
 use super::model::{Environment, Mapping};
 

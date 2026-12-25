@@ -1,5 +1,5 @@
-//! "Clone…" of the project menu (`Pages/Projects/ProjectMenu.cs` `Clone`, `UseCases/CloneProjectUseCase.cs`): the
-//! texts the app shows, the name the InputDialog suggests and checks, and the entry point.
+//! "Clone…" of the project menu: the texts the app shows, the name the InputDialog suggests and checks, and the entry
+//! point.
 //!
 //! The app: the menu item [`CLONE_MENU_ITEM`] is enabled when the row's folder exists and no operation runs; it opens
 //! `dnnm_dialogs::input::InputDialog` with [`clone_question`], [`suggested_clone_name`], [`CLONE_OK`] and

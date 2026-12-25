@@ -11,7 +11,6 @@ use dnnm_application::use_cases::restore_backup::{
     self as use_case, ExtractError, RestoreBackupDeps, RestoreBackupRequest, RestoreSite, RestoreTarget, SIGN_IN_WHY,
 };
 use dnnm_infrastructure::app_db::ProjectTable;
-use dnnm_sql::SqlServerAddress;
 use dnnm_system::files::{backup_filter, copier, file_locks, safe_path, safe_zip};
 
 use crate::Services;
@@ -110,8 +109,8 @@ impl RestoreSite for SiteFolder {
             DatabaseKind::SqlServer => {
                 let login = site_login(&database);
                 let ask = login.uses_windows_authentication()
-                    && !SqlServerAddress::may_sign_in_as_user(&login.server, &self.0.database_server());
-                let sign_in_question = ask.then(|| SqlServerAddress::sign_in_question(&login.server, SIGN_IN_WHY));
+                    && !dnnm_sql::address::may_sign_in_as_user(&login.server, &self.0.database_server());
+                let sign_in_question = ask.then(|| dnnm_sql::address::sign_in_question(&login.server, SIGN_IN_WHY));
                 RestoreTarget::Server { login, sign_in_question }
             }
         }

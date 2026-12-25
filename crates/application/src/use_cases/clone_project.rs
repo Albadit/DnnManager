@@ -1,8 +1,7 @@
-//! "Clone…" (`UseCases/CloneProjectUseCase.cs`): a copy of a project - its files, its database copied into one of its
-//! own on the local SQL Server, and an IIS website of its own. Everything that can be checked is checked before a file
-//! is copied: the name, the source's database, the local SQL Server, and - with a yes - a database of the clone's name
-//! that is already there. That one is only replaced once the copy is in: the copy is seeded under a name of its own
-//! and swapped in at the end.
+//! "Clone…": a copy of a project - its files, its database copied into one of its own on the local SQL Server, and an
+//! IIS website of its own. Everything that can be checked is checked before a file is copied: the name, the source's
+//! database, the local SQL Server, and - with a yes - a database of the clone's name that is already there. That one is
+//! only replaced once the copy is in: the copy is seeded under a name of its own and swapped in at the end.
 //!
 //! Deviation: the C#'s `reporter.Context` (the SQL Server and the site's host name next to the operation's title) has
 //! no counterpart in the port's `Reporter` and is left out.

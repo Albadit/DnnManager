@@ -1,5 +1,5 @@
-//! `EditAppPoolUseCase` (`UseCases/EditProjectUseCases.cs`): Edit app pool - the settings of the site's own app pool;
-//! the site's folder lets a new identity in. Recycles the pool.
+//! `EditAppPoolUseCase`: Edit app pool - the settings of the site's own app pool; the site's folder lets a new identity
+//! in. Recycles the pool.
 
 use std::path::PathBuf;
 use std::sync::Arc;

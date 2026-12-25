@@ -20,6 +20,14 @@ pub use dnnm_system::single_instance::{create_running_marker, hand_off_to_runnin
 #[cfg(windows)]
 pub use dnnm_system::update_helper::{is_helper, run as run_helper};
 
+/// From here on Windows doesn't let DNN Manager follow a junction that a program without administrator rights made: with
+/// DNN Manager's rights, a delete or a write through one would reach wherever that program pointed it. False where
+/// Windows doesn't have it - DNN Manager's own link checks still hold.
+#[cfg(windows)]
+pub fn refuse_untrusted_junctions() -> bool {
+    dnnm_system::files::redirection::enforce()
+}
+
 /// `--after <pid>` (`AppRestart.AfterArgument`): started by a restart - wait for that DNN Manager to end first.
 const AFTER_ARGUMENT: &str = "--after";
 
@@ -110,7 +118,7 @@ impl OwnLogFile {
         Arc::new(RunLog::new(self.0.clone()))
     }
 
-    /// DNN Manager ends: the log is closed, and a password left on the clipboard for SSMS goes (`Program.cs`).
+    /// DNN Manager ends: the log is closed, and a password left on the clipboard for SSMS goes.
     pub fn close(&self) {
         self.0.close();
         dnnm_openwith::secret_clipboard::clear_if_still_ours();

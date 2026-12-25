@@ -1,7 +1,4 @@
-//! How the WPF app shows keep warm, word for word: the row's flame and texts (`ProjectRow.cs`, `ProjectMenu.cs`,
-//! `ProjectsPage.xaml(.cs)`), what switching it writes to the activity log (`ServerStore.ToggleKeepWarm`), the overview's
-//! Keep warm card (`ProjectView.xaml(.cs)`) and the flame itself (`KeepWarmFlame` in `ButtonStyles.xaml`, `FlameOutline`
-//! and `FlameFilled` in `Icons.xaml`, `KeepWarmFg` in the themes).
+//! How the app shows keep warm: the row's flame and texts, and what switching it writes to the activity log.
 
 use std::time::Duration;
 
@@ -76,10 +73,6 @@ pub fn bulk_tooltip(all_warm: bool) -> &'static str {
     }
 }
 
-pub fn bulk_name(all_warm: bool) -> &'static str {
-    if all_warm { "Stop keeping the selected websites warm" } else { "Keep the selected websites warm" }
-}
-
 /// The activity log's line when the user switches a site off.
 pub fn switched_off_log(site: &str) -> String {
     format!("No longer keeping '{site}' warm.")
@@ -94,11 +87,6 @@ pub fn switched_on_log(site: &str, ping_minutes: u32) -> String {
 }
 
 // ─── The overview's Keep warm card ───────────────────────────────────
-
-pub const CARD_TITLE: &str = "Keep warm";
-pub const CARD_HINT: &str = "While DNN Manager runs - minimized too - it requests the site before IIS would shut it down for being idle, and warms it up again after a recycle, so its next page opens at once instead of after DNN starting up (3 to 10 seconds). No browser: a small request DNN answers in milliseconds, none while the site is in use.";
-/// The button (and its tooltip), enabled while the site is kept warm.
-pub const CHECK_NOW: &str = "Check now";
 
 /// One line of the card's facts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,9 +175,6 @@ pub const FLAME_DOT_OVERHANG: (f32, f32) = (2.0, 1.0);
 /// The pulse while busy: opacity 1 → 0.3 in 0.6 s, back again, forever - only while seen, not in efficiency mode,
 /// not with animations off.
 pub const FLAME_PULSE: (f32, f32, Duration) = (1.0, 0.3, Duration::from_millis(600));
-/// `KeepWarmFg`: the flame while the site is kept warm.
-pub const KEEP_WARM_FG_DARK: u32 = 0xFF8A3D;
-pub const KEEP_WARM_FG_LIGHT: u32 = 0xD9480F;
 
 /// Which colour a flame takes - the theme's brush of that name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,6 +1,6 @@
-//! The title bar's Help menu (the ?) - `MainWindow.Help.cs`'s `Help_Click`: this page's help, the guide, the tour, and
-//! where to read more - as data; the app draws it as its other menus and runs the command an item names. Also the
-//! names of the pages' help (`HelpPageName`) and the addresses on GitHub.
+//! The title bar's Help menu (the ?): this page's help, the guide, the tour, and where to read more - as data; the app
+//! draws it as its other menus and runs the command an item names. Also the names of the pages' help and the addresses
+//! on GitHub.
 
 /// DNN Manager's repository (`AppReleaseFeed.Repository`).
 pub const REPOSITORY: &str = "https://github.com/Albadit/DnnManager.NET";

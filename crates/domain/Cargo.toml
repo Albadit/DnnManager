@@ -1,6 +1,6 @@
 [package]
 name = "dnnm-domain"
-description = "DNN Manager's records and rules - no dependencies (the C# DnnManager.Domain)."
+description = "DNN Manager's records and rules - no dependencies."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

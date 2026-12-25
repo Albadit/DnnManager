@@ -16,7 +16,7 @@ window can change without touching either.
 | **Process** | `dnnm-application` | The use cases with their steps, questions and undo; the settings' model; the traits everything below keeps (`IisManager`, `StateStore`, `SecretStore`, `RemoteFs`, …) | GPUI, Windows, SQL Server, `dnnmanager.db` |
 | **Integration** | `dnnm-wiring`, `dnnm-remote` | Each use case joined to its real adapters; one entry point per task for the window; SFTP and FTP | Rules, texts the user reads about a rule |
 | **Services** | `dnnm-sql`, `dnnm-dnn`, `dnnm-system`, `dnnm-keepwarm`, `dnnm-logs`, `dnnm-openwith`, `dnnm-diagnostics` | One subsystem each, usable alone | Each other (one exception below), the window |
-| **Data** | `dnnm-domain`, `dnnm-infrastructure` | The records and their rules; `dnnmanager.db`, web.config, IIS's configuration, paths | Everything above |
+| **Data** | `dnnm-domain`, `dnnm-infrastructure` | The records and their rules; `dnnmanager.db`, web.config, SQL Server addresses, IIS's configuration, paths | Everything above |
 
 ```mermaid
 flowchart TD
@@ -66,6 +66,7 @@ a program or a socket. A new dependency between crates is a decision: change the
 | Exception | Why |
 |---|---|
 | `dnnm-openwith` uses `dnnm-sql` and `dnnm-system` | SSMS opens with a site's connection, and an editor is started only from a folder that only administrators can change |
+| `dnnm-terminal` uses `dnnm-infrastructure` | An Administrator terminal starts a shell only from the computer's PATH (`machine_path.rs`) and only when the trust check (`trust.rs`) says nobody but administrators can change it; a copy of either in the terminal could fall behind |
 | `dnnm-ui` uses `dnnm-application` | The theme and the density are settings; their types are the settings model's |
 
 How a use case, its wiring and its dialog are laid out: [development.md](development.md#where-code-goes).
@@ -213,6 +214,7 @@ the earlier C# (WPF) versions, so an installation keeps its settings:
 | An https binding "has a certificate" when IIS's config notes a `certificateHash` | The certificate bound in http.sys isn't in the config; this only orders which address Open site prefers. |
 | Numbers in the user's Windows separators (`locale.rs`) | .NET formats in the current culture: `RAM 25,59 GB` on a Dutch Windows. |
 | The fixture refuses what changes things | It points at real site folders: an operation run there would change them. Passwords and the sign-in task are kept in memory, and `DNNMANAGER_GPUI_DATA` gives it a data folder of its own. |
+| Junctions made without administrator rights aren't followed (`start::refuse_untrusted_junctions`, first thing at the start) | DNN Manager runs elevated in folders others can write to; Windows' redirection trust closes the gap between checking a path and using it. A projects folder reached through such a junction can't be opened ("untrusted mount point"). |
 | Check for Updates doesn't install | The release has a package per system (.msi, .dmg, .deb); the user installs the newer one. |
 | One version for every crate and the packages | `Cargo.toml`'s `[workspace.package] version` (and `Packager.toml`'s); the release refuses a tag that doesn't match. |
 | The table's rows are a `gpui::list` | Only the rows in sight are laid out, and expanded rows keep their own height. As plain divs, 300 sites took 0.4 s a key. |
@@ -236,7 +238,7 @@ Each is also said in a comment where it is made.
 | `dnn` | Windows events for the upgrade checks from `wevtutil qe … /f:RenderedXml` | No event log API in the crates used |
 | `logs` | Event logs are polled (entries newer than the newest seen), not pushed; Find uses Rust's `regex` (no backtracking: no look-around or back-references); the daily file refuses to write through a link | No push API for the event log in Rust; `regex` is linear-time |
 | `keepwarm` | The app feeds complete reads of the sites, not the monitor's events; HTTPS to the site with the binding's host as SNI, no certificate check (as .NET with SNI from Host) | One source of truth: the store's reads |
-| `system` | ACLs as SDDL through `GetNamedSecurityInfoW`; generic rights count as "can change" in the trust check - a little stricter | SDDL is one string to compare and log |
+| `infrastructure`, `system` | ACLs as SDDL through `GetNamedSecurityInfoW`; generic write counts as "can change" in the trust check (`trust.rs`) - a little stricter | SDDL is one string to compare and log |
 | `system` | IIS feature names reach PowerShell as checked, quoted literals in the script text; docker and winget run with DNN Manager's environment | `process::run` takes no environment |
 | `terminal` | Shells are ended with a kill-on-close job object; rename is a small inline editor without IME; one shell glyph for all | Job objects end the whole tree; GPUI has no text box with IME here |
 | `app` | Keyboard shortcuts: every binding is made again on save; a changed command's default is taken away with `NoAction` in the context it was bound in, its new keys run `RunCommand { id }` | GPUI's keymap has no per-command rebinding |

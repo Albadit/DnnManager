@@ -1,8 +1,7 @@
-//! DNN's own unattended install - `GET /Install/Install.aspx?mode=install` with an install template that names the
-//! host account and the website - and upgrade (`mode=upgrade`), and what DNN's installation wizard does around them
-//! (`src/DnnManager.Infrastructure/Dnn/DnnInstaller.cs`, `IDnnInstaller`). The first request has DNN write new machine
-//! keys and redirect to itself; the second runs the whole install and streams its progress, ending in "Installation
-//! Complete" (DNN then deletes its installer).
+//! DNN's own unattended install - `GET /Install/Install.aspx?mode=install` with an install template that names the host
+//! account and the website - and upgrade (`mode=upgrade`), and what DNN's installation wizard does around them. The
+//! first request has DNN write new machine keys and redirect to itself; the second runs the whole install and streams
+//! its progress, ending in "Installation Complete" (DNN then deletes its installer).
 //!
 //! What needs SQL Server goes through `InstallerSql`, implemented where SQL is (another crate); a LocalDB file
 //! database is that implementation's to open through DNN Manager's own instance (`LocalDbFiles.WithDatabaseAsync`).

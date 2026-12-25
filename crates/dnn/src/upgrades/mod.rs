@@ -1,5 +1,5 @@
-//! DNN's upgrade path, what is known about each step, and the pre-upgrade analyser's rules
-//! (`src/DnnManager.Application/Upgrades/**`). Pure: the facts are read by the site inspector and the upgrade checks.
+//! DNN's upgrade path, what is known about each step, and the pre-upgrade analyser's rules. Pure: the facts are read by
+//! the site inspector and the upgrade checks.
 
 pub mod analyser;
 pub mod comparison;

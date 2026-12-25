@@ -1,4 +1,4 @@
-//! The screen of a terminal and its VT parser - ports `Presentation/Terminal/TerminalBuffer.cs` (with its `LineRing`).
+//! The screen of a terminal and its VT parser.
 //!
 //! A grid of cells with the cursor, the lines that scrolled off the top (the scrollback) and the alternate screen
 //! full-screen programs switch to. [`TerminalBuffer::feed`] takes what the program printed - text with VT / xterm escape

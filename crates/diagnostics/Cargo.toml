@@ -1,6 +1,6 @@
 [package]
 name = "dnnm-diagnostics"
-description = "What a site's Details view shows: web.config, assemblies, folders, IIS and the database, as tabs of sections and rows (the C# Diagnostics and ProjectDiagnostics)."
+description = "What a site's Details view shows: web.config, assemblies, folders, IIS and the database, as tabs of sections and rows."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,5 +1,5 @@
-//! The Details view's tabs from a [`ProjectSnapshot`] - and what is wrong in it (`ProjectDiagnostics.cs`). Every
-//! label, value and note is the WPF app's, word for word.
+//! The Details view's tabs from a [`ProjectSnapshot`] - and what is wrong in it. Every label, value and note is the WPF
+//! app's, word for word.
 
 use std::time::{Duration, SystemTime};
 

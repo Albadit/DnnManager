@@ -1,5 +1,4 @@
-//! Draws a terminal session's screen and sends what is typed to its shell - ports
-//! `Presentation/Terminal/TerminalView.cs`.
+//! Draws a terminal session's screen and sends what is typed to its shell.
 //!
 //! Mouse wheel scrolls back through the output; drag selects text; a right-click copies when text is selected and
 //! pastes when not. Copy and paste are each OS's own ([`clipboard_key`]): on Windows and Linux Ctrl+C copies a

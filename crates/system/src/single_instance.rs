@@ -1,6 +1,6 @@
-//! DNN Manager runs once per Windows session (`Presentation/SingleInstance.cs`, `Presentation/RunningMarker.cs`). A
-//! second start finds the running marker mutex, asks the running DNN Manager to show its window through a named event
-//! and exits. Another event asks it to quit (it runs elevated, so an unelevated process can't close it).
+//! DNN Manager runs once per Windows session. A second start finds the running marker mutex, asks the running DNN
+//! Manager to show its window through a named event and exits. Another event asks it to quit (it runs elevated, so an
+//! unelevated process can't close it).
 //!
 //! The names are its own, not the C# (WPF) app's `DnnManager.NET.*`: the two are separate programs and may run side
 //! by side - each still once.

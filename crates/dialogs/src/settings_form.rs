@@ -1,7 +1,7 @@
-//! The Settings page's form, apart from its view (`Pages/SettingsPage.xaml.cs`): what each field holds, filled from
-//! the saved settings (`ShowSettings`, `ShowServer`), copied back into them (`ApplyForm`), and one snapshot string that
-//! tells whether anything differs from what is saved (`FormSnapshot`, `ServerSnapshot`) - a box ticked and unticked
-//! again, or a connection type tried and left, leaves nothing to save.
+//! The Settings page's form, apart from its view: what each field holds, filled from the saved settings
+//! (`ShowSettings`, `ShowServer`), copied back into them (`ApplyForm`), and one snapshot string that tells whether
+//! anything differs from what is saved (`FormSnapshot`, `ServerSnapshot`) - a box ticked and unticked again, or a
+//! connection type tried and left, leaves nothing to save.
 //!
 //! Passwords are held here only while the page is open; the type has no `Debug`, so none is ever printed.
 

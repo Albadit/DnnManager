@@ -1,8 +1,7 @@
-//! Edit DNN upgrade path (`Controls/DnnUpgradePathDialog.xaml(.cs)`, Settings → DNN releases → Edit upgrade path…):
-//! the whole path, a row per version - the version, what the step to it needs, a note for the plan. A version DNN
-//! Manager knows can be changed or taken off, one DNN lists later added; the path can be exported to a file and
-//! imported from one (`UpgradePathFile`, ported here as [`path_file`]). Saved as its edits of the path DNN Manager
-//! knows (`edits_for`), so a later DNN Manager's new versions still come in.
+//! Edit DNN upgrade path (Settings → DNN releases → Edit upgrade path…): the whole path, a row per version - the
+//! version, what the step to it needs, a note for the plan. A version DNN Manager knows can be changed or taken off,
+//! one DNN lists later added; the path can be exported to a file and imported from one ([`path_file`]). Saved as its
+//! edits of the path DNN Manager knows (`edits_for`), so a later DNN Manager's new versions still come in.
 //!
 //! Emits `DialogEvent::Done(Vec<UpgradeStop>)` - the edits to save as `projects.dnnUpgradeStops` ([`set_upgrade_stops`],
 //! then [`saved_toast`], or [`not_saved`] when the save fails) - and [`PathDialogEvent`] for what the app shows: an
@@ -61,7 +60,6 @@ pub fn known_text() -> String {
 
 /// The file dialogs' titles and the export's suggested name (`UpgradePathFile.Filter`: `DNN upgrade path (*.json)`).
 pub const IMPORT_TITLE: &str = "Import an upgrade path";
-pub const EXPORT_TITLE: &str = "Export the upgrade path";
 pub const EXPORT_NAME: &str = "dnn-upgrade-path.json";
 
 /// A row as the form holds it.

@@ -1,5 +1,4 @@
-//! New project's import (`Pages/SetupPage.xaml.cs` `Run_Click`, `UseCases/ImportProjectUseCase.cs`) and hosting an
-//! existing folder (`UseCases/HostExistingProjectUseCase.cs`, which the WPF app runs only as Import's last part).
+//! New project's import and hosting an existing folder, which runs only as Import's last part.
 //!
 //! The app: New project's "Import" runs [`import_project`] as an operation titled [`import_title`]; on success it
 //! shows [`import_done`] as a success toast with the action [`IMPORT_OPEN_SITE`] opening [`import_site_url`].

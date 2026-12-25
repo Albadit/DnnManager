@@ -18,7 +18,7 @@ use dnnm_sql::provisioner::DatabaseProvisioner;
 
 use crate::Services;
 
-/// The button on Details → Database, and its tooltip (`ProjectView.xaml`).
+/// The button on Details → Database, and its tooltip.
 pub const CHANGE_CONNECTION_BUTTON: &str = "Change connection…";
 pub const CHANGE_CONNECTION_TOOLTIP: &str = "Point web.config at another server, database or sign-in";
 

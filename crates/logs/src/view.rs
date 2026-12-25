@@ -1,5 +1,5 @@
-//! What the Logs tab does apart from drawing (`LogsView.xaml.cs`, `LogLine`): its texts, the log picker's headings,
-//! which log it opens, a line's colour.
+//! What the Logs tab does apart from drawing: its texts, the log picker's headings, which log it opens, a line's
+//! colour.
 
 use crate::catalog::SiteLogSource;
 

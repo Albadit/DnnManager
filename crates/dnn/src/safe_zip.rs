@@ -1,8 +1,7 @@
-//! Unpacking a zip someone else made into a folder others can write to, with administrator rights
-//! (`src/DnnManager.Infrastructure/Files/SafeZip.cs`, with the parts of `src/DnnManager.Application/SafePath.cs` it
-//! needs): an entry lands strictly inside the folder or not at all - never on another file's stream
-//! (`web.config::$DATA`), never through a link or junction, never into a file that has other names (hard links) - and a
-//! zip that would fill the disk (a zip bomb) is refused before anything is written.
+//! Unpacking a zip someone else made into a folder others can write to, with administrator rights: an entry lands
+//! strictly inside the folder or not at all - never on another file's stream (`web.config::$DATA`), never through a
+//! link or junction, never into a file that has other names (hard links) - and a zip that would fill the disk (a zip
+//! bomb) is refused before anything is written.
 
 use std::collections::HashSet;
 use std::io::{Read, Write};

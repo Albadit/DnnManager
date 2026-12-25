@@ -1,8 +1,7 @@
-//! DNN Manager's icon in the notification area (by the clock) - `Services/TrayIcon.cs`: there while "Keep DNN Manager
-//! running when you close the window" is on (Settings → General). A click opens the window, a right-click offers Open
-//! (bold) and Quit, and [`TrayIcon::show_notice`] shows a Windows notification for what happens while the window is
-//! hidden (a failed operation: "`<title>` failed" with the error). It comes back when Explorer restarts
-//! (`TaskbarCreated`).
+//! DNN Manager's icon in the notification area (by the clock): there while "Keep DNN Manager running when you close the
+//! window" is on (Settings → General). A click opens the window, a right-click offers Open (bold) and Quit, and
+//! [`TrayIcon::show_notice`] shows a Windows notification for what happens while the window is hidden (a failed
+//! operation: "`<title>` failed" with the error). It comes back when Explorer restarts (`TaskbarCreated`).
 //!
 //! Made with `Shell_NotifyIcon` on a window of its own that is never shown, on a thread of its own with its message
 //! loop - GPUI owns the UI thread's loop. The events reach the app through the callback given to [`TrayIcon::new`],
@@ -29,7 +28,7 @@ pub const QUIT_TEXT: &str = "Quit DNN Manager";
 /// The tooltip the WPF app gives it.
 pub const DEFAULT_TIP: &str = "DNN Manager";
 
-/// The app's icon, `src/DnnManager.Presentation/Assets/dnn.ico`.
+/// The app's icon.
 pub const APP_ICO: &[u8] = include_bytes!("../../../assets/dnn.ico");
 
 /// One image of an `.ico` file: its size in pixels and where its data is in the file.

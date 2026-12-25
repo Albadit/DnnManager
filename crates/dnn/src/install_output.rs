@@ -1,6 +1,6 @@
-//! DNN's install page as it streams in (`src/DnnManager.Infrastructure/Dnn/DnnInstallOutput.cs`): one line per step,
-//! flushed as DNN goes, ending in "Installation Complete". Turns it into readable steps, and decides how the install
-//! went - from what DNN wrote, not from the HTTP status, which is 200 even when the install failed.
+//! DNN's install page as it streams in: one line per step, flushed as DNN goes, ending in "Installation Complete".
+//! Turns it into readable steps, and decides how the install went - from what DNN wrote, not from the HTTP status,
+//! which is 200 even when the install failed.
 
 use std::sync::LazyLock;
 

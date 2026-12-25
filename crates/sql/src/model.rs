@@ -1,6 +1,5 @@
-//! The records the SQL layer works with (`Application/Abstractions/Databases.cs`, `SiteSqlConnection.cs`,
-//! `DockerStatus.cs`, `Configuration/AppOptions.cs`'s `DockerOptions` and `Domain/Models.cs`'s `DatabaseConfig`).
-//! A password is only held in memory, to sign in or write web.config: no `Debug` here prints one.
+//! The records the SQL layer works with. A password is only held in memory, to sign in or write web.config: no `Debug`
+//! here prints one.
 
 use std::fmt;
 
@@ -74,19 +73,6 @@ impl DatabaseConnection {
         } else {
             format!("[{}] on {} ({who})", self.database, self.server)
         }
-    }
-
-    /// The kind of connection in words, as the overview and the settings name it.
-    pub fn kind_text(&self) -> &'static str {
-        match self.kind {
-            DatabaseKind::Container => "Local SQL container (Docker)",
-            DatabaseKind::LocalDbFile => "SQL Server Express LocalDB (file)",
-            DatabaseKind::SqlServer => "SQL Server",
-        }
-    }
-
-    pub fn authentication_text(&self) -> &'static str {
-        if self.uses_windows_authentication() { "Windows authentication" } else { "SQL Server authentication" }
     }
 }
 

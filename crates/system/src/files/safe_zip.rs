@@ -1,7 +1,7 @@
 //! Unpacking a zip someone else made - a backup, a DNN package - into a folder others can write to, with DNN Manager's
-//! administrator rights (`Files/SafeZip.cs`). Every extraction goes through [`extract_entry`]: an entry lands strictly
-//! inside the folder or not at all - never on another file's stream, never through a link or junction, never into a
-//! file that has other names - and [`ensure_fits`] refuses a zip that would fill the disk before anything is written.
+//! administrator rights. Every extraction goes through [`extract_entry`]: an entry lands strictly inside the folder or
+//! not at all - never on another file's stream, never through a link or junction, never into a file that has other
+//! names - and [`ensure_fits`] refuses a zip that would fill the disk before anything is written.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

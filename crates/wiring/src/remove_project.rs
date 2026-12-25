@@ -1,7 +1,6 @@
 //! Remove (`RemoveProjectUseCase` with `LocalSqlContainer.DatabaseOf`, `SiteDatabases`, `DeveloperDb`,
 //! `FileLockService`, `KeepWarmRecords`, `ProjectRecords`) joined to the SQL, files, keep-warm and IIS crates; and the
-//! WPF texts the app shows around it (`ProjectsPage.xaml`, `ProjectMenu.cs`, `ServerStore.RemoveAsync`,
-//! `Onboarding.cs`).
+//! WPF texts the app shows around it.
 //!
 //! Deviations: `DeveloperDb.FromWebConfig` reads the Initial Catalog of any SiteSqlServer connection; here it is the
 //! database of a SQL Server connection only - a LocalDB-file connection string with an Initial Catalog too (DNN's
@@ -33,13 +32,9 @@ pub const REMOVE_MENU_ITEM: &str = "Remove…";
 /// The row's Remove button (the bin), enabled while the row is idle; Del on a selected row does the same.
 pub const REMOVE_ROW_TOOLTIP: &str =
     "Remove - delete the website, its folder and its database from this computer; asks first (Del)";
-/// The bulk bar's Remove button: its accessible name and tooltip. Enabled when every checked row is idle.
-pub const REMOVE_BULK_NAME: &str = "Remove the selected websites";
+/// The bulk bar's Remove button. Enabled when every checked row is idle.
 pub const REMOVE_BULK_TOOLTIP: &str =
     "Remove the selected websites - their folders and databases are deleted; asks first";
-/// The guide's (Onboarding) entry for the Remove button.
-pub const REMOVE_GUIDE_TITLE: &str = "Remove";
-pub const REMOVE_GUIDE_TEXT: &str = "Deletes the website from this computer: its website in IIS, its folder and its database. Its backups are kept. Asks first, naming what goes.";
 /// What each removed row says once the operation has started (after the question was answered yes).
 pub const REMOVING: &str = "Removing…";
 

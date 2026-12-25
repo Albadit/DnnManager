@@ -271,6 +271,12 @@ Shortcuts take ⌘ there ([the window](#the-window)).
   it and accept the UAC prompt.
 - **An operation failed**: **Show output** on its message (or **Ctrl+Shift+U**) shows each step and the error; what it
   had done was undone. DNN Manager's own log is under **Logs → DNN Manager**.
+- **"Start DNN Manager when you sign in" is switched off**: DNN Manager is in a folder that programs without
+  administrator rights can change, so one of them could have it start something else with those rights. Install it
+  with the `.msi`, then switch the setting on again.
+- **"Untrusted mount point"**: the folder is reached through a junction made without administrator rights, which DNN
+  Manager doesn't follow. Make the junction again as administrator, or choose the real folder in
+  **Settings → Projects**.
 - **Something stays wrong**: Troubleshoot → **Restart**, then **Reset settings**.
 - Report problems on [GitHub](https://github.com/Albadit/DnnManager.NET/issues) with the Output's text and the day's
   log file.

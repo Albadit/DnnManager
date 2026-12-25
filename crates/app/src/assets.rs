@@ -1,5 +1,5 @@
-//! The images the app draws as SVG - the keep-warm flame, from the path data of `Themes/Icons.xaml`. GPUI draws an
-//! `svg()` as a mask in the element's text colour, so the fill here doesn't matter.
+//! The images the app draws as SVG - the keep-warm flame. GPUI draws an `svg()` as a mask in the element's text colour,
+//! so the fill here doesn't matter.
 
 use std::borrow::Cow;
 

@@ -1,6 +1,6 @@
 [package]
 name = "dnnmanager"
-description = "DNN Manager's window, in GPUI (the C# DnnManager.Presentation)."
+description = "DNN Manager's window, in GPUI."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

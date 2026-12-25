@@ -1,14 +1,16 @@
-//! DNN Manager's own folders under `%ProgramData%\DnnManager` that only administrators and SYSTEM may change
-//! (`Files/PrivateTemp.cs`): `temp` (a backup copied out of the container, SqlPackage's NuGet.Config), `tools`
-//! (SqlPackage, run as Administrator) and `docker` (docker's configuration). Not elevated, there is no such boundary
-//! and the user's %TEMP% is used, as in the C#.
+//! DNN Manager's own folders under `%ProgramData%\DnnManager` that only administrators and SYSTEM may change: `temp` (a
+//! backup copied out of the container, SqlPackage's NuGet.Config), `tools` (SqlPackage, run as Administrator) and
+//! `docker` (docker's configuration). Not elevated, there is no such boundary and the user's %TEMP% is used, as in the
+//! C#.
 //!
 //! Deviation: a folder of that name that someone else made first (or a link) is refused with an error - the C# makes
 //! one beside it instead - and an old run's leftovers aren't swept.
 
 use std::path::{Path, PathBuf};
 
-use crate::programs::{is_elevated, known_folders, trust};
+use dnnm_infrastructure::trust;
+
+use crate::programs::{is_elevated, known_folders};
 
 /// `%ProgramData%\DnnManager\temp` - files DNN Manager writes and reads back.
 pub fn temp() -> Result<PathBuf, String> {

@@ -1,6 +1,6 @@
-//! Edit Windows features (`Controls/IisFeaturesDialog.xaml(.cs)`): the IIS Windows features Settings → IIS checks and
-//! enables, a row each - how it is shown and its Windows feature name - added, removed, or the defaults again. Emits
-//! `DialogEvent::Done(features)` only when something changed and every row is right.
+//! Edit Windows features: the IIS Windows features Settings → IIS checks and enables, a row each - how it is shown and
+//! its Windows feature name - added, removed, or the defaults again. Emits `DialogEvent::Done(features)` only when
+//! something changed and every row is right.
 
 use dnnm_ui::Icon;
 use dnnm_ui::px;

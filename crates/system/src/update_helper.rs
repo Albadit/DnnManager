@@ -1,7 +1,7 @@
-//! The update's second half, in a process of its own (`Updates/UpdateHelper.cs`): a copy of the old DNN Manager's exe
-//! started with [`ARGUMENT`] and an [`UpdatePlan`], from a folder of its own - so nothing it runs from is replaced. It
-//! waits for DNN Manager to close, installs the new version (Setup silently, or the portable exe swapped with a
-//! backup), and starts DNN Manager again - the new version, or the old one when the update failed.
+//! The update's second half, in a process of its own: a copy of the old DNN Manager's exe started with [`ARGUMENT`] and
+//! an [`UpdatePlan`], from a folder of its own - so nothing it runs from is replaced. It waits for DNN Manager to
+//! close, installs the new version (Setup silently, or the portable exe swapped with a backup), and starts DNN Manager
+//! again - the new version, or the old one when the update failed.
 //!
 //! What differs for the Rust exe from the WPF installer flow:
 //! - The Rust build is one exe with nothing beside it, so [`UpdateKind::Portable`] is its flow: the new exe is copied

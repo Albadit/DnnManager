@@ -1,5 +1,5 @@
-//! The Projects table's optional columns (`Pages/Projects/ProjectColumns.cs`): key as saved in
-//! `appearance.projectColumns`, the name in the Columns menu, the header, the width and how it sorts.
+//! The Projects table's optional columns: key as saved in `appearance.projectColumns`, the name in the Columns menu,
+//! the header, the width and how it sorts.
 
 use dnnm_application::project::{ProjectState, view};
 

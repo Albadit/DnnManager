@@ -1,4 +1,4 @@
-//! SQL Server Express LocalDB (`Sql/LocalDbVersions.cs`, `Sql/LocalDbFiles.cs`).
+//! SQL Server Express LocalDB.
 //!
 //! How it is reached: the C# connects with SqlClient, which asks LocalDB's instance API (`SqlUserInstance.dll`,
 //! `LocalDBStartInstance`) to start the instance and hand it the instance's named pipe - LocalDB listens on nothing
@@ -124,6 +124,7 @@ pub(crate) async fn pipe_for(instance: &str) -> Result<String, SqlError> {
 
 #[cfg(windows)]
 fn start_instance(instance: &str) -> Result<String, SqlError> {
+    use dnnm_infrastructure::trust;
     use windows::Win32::Foundation::FreeLibrary;
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
     use windows::core::{HSTRING, PCWSTR, s};
@@ -136,9 +137,7 @@ fn start_instance(instance: &str) -> Result<String, SqlError> {
         ));
     };
     // Loaded into an elevated process: only a copy administrators alone can change.
-    if crate::programs::is_elevated()
-        && crate::programs::trust::admin_only(Path::new(api)) != crate::programs::trust::Trust::AdminOnly
-    {
+    if crate::programs::is_elevated() && trust::admin_only(Path::new(api)) != trust::Trust::AdminOnly {
         return Err(SqlError::new(format!(
             "LocalDB's instance API {api} could be changed by programs without administrator rights - DNN Manager doesn't load it."
         )));

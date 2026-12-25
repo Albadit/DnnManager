@@ -1,4 +1,4 @@
-//! Where a site's keep warm stands, and what a request found - `KeepWarmModel.cs`.
+//! Where a site's keep warm stands, and what a request found.
 
 use std::time::Duration;
 

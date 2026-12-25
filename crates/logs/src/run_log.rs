@@ -1,6 +1,5 @@
-//! What an operation run writes to the day's log file - the file side of `ActivityLog`
-//! (`DnnManager.Presentation/Services/ActivityLog.cs`). The app's Output model gets the same calls; this keeps the
-//! run's state the file's lines depend on and writes them:
+//! What an operation run writes to the day's log file - the file side of `ActivityLog`. The app's Output model gets the
+//! same calls; this keeps the run's state the file's lines depend on and writes them:
 //!
 //! - every line as it is - a warning `[warning] …`, an error `[error] …` with what lies behind it and what to do
 //!   indented under it (`        detail`, `        → hint`); in-place progress lines are left out;
@@ -150,11 +149,6 @@ impl RunLog {
         let (text, details, hint) = split_error(text);
         let mut state = self.lock();
         self.add_line(&mut state, Level::Error, &text, &details, hint.as_deref());
-    }
-
-    pub fn fail_with(&self, text: &str, details: &[String], hint: Option<&str>) {
-        let mut state = self.lock();
-        self.add_line(&mut state, Level::Error, text, details, hint);
     }
 
     /// An address the user may want to open.

@@ -1,6 +1,6 @@
-//! Site databases on any SQL Server (`Sql/DatabaseProvisioner.cs`, `DatabaseProvisioner.Edits.cs`): Test connection's
-//! checks (the ones DNN's own installation wizard runs, and what DNN Manager needs), creating the database, letting the
-//! site's Windows identity own it, dropping, renaming, and DNN's portal aliases and SSL setting.
+//! Site databases on any SQL Server: Test connection's checks (the ones DNN's own installation wizard runs, and what
+//! DNN Manager needs), creating the database, letting the site's Windows identity own it, dropping, renaming, and DNN's
+//! portal aliases and SSL setting.
 //!
 //! Every method blocks until done; a cancel ends it with "Cancelled." (the C#'s OperationCanceledException), never with
 //! the "Could not …" of a failure.

@@ -1,4 +1,4 @@
-//! Where a keep-warm request goes and how often - `KeepWarmPlan.cs`.
+//! Where a keep-warm request goes and how often.
 
 use std::net::IpAddr;
 use std::time::Duration;

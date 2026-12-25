@@ -1,5 +1,4 @@
-//! "Start DNN Manager when you sign in" (`Startup/StartupTask.cs`) and what its launcher starts it with
-//! (`Startup/LaunchEnvironment.cs`).
+//! "Start DNN Manager when you sign in" and what its launcher starts it with.
 //!
 //! A scheduled task starts DNN Manager at the user's logon with the highest privileges - a Run key or the Startup
 //! folder would ask for Administrator rights with a UAC prompt at every sign-in. Only for a DNN Manager that nobody but
@@ -15,9 +14,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use dnnm_infrastructure::process::{self, ProcessOutput};
+use dnnm_infrastructure::trust::{Trust, admin_only};
 
 use crate::files::private_temp;
-use crate::trusted::{Trust, admin_only, is_elevated};
+use crate::trusted::is_elevated;
 
 // ─── LaunchEnvironment ──────────────────────────────────────────────────
 

@@ -1,6 +1,6 @@
-//! Edit app pool (`Controls/AppPoolDialog.xaml(.cs)`): a site's app pool - its .NET runtime, pipeline, 32-bit mode,
-//! identity, idle time-out and start mode. A specific user account is kept as it is - its password isn't known here.
-//! Emits `DialogEvent::Done(EditAppPoolRequest)`; the app runs `dnnm_wiring::edit_app_pool::edit_app_pool` with it.
+//! Edit app pool: a site's app pool - its .NET runtime, pipeline, 32-bit mode, identity, idle time-out and start mode.
+//! A specific user account is kept as it is - its password isn't known here. Emits
+//! `DialogEvent::Done(EditAppPoolRequest)`; the app runs `dnnm_wiring::edit_app_pool::edit_app_pool` with it.
 //!
 //! The app gives it the pool's name and settings from `dnnm_wiring::edit_app_pool::current_pool`.
 

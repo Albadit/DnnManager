@@ -1,5 +1,5 @@
 //! Edit app pool joined to IIS (`EditAppPoolUseCase`, `ProjectEdits.EditAppPool`), with the texts the app offers it
-//! with (`ProjectView.xaml`, `MainWindow.Commands.cs`).
+//! with.
 
 use dnnm_application::iis::IisPoolSettings;
 use dnnm_application::operation::Operation;
@@ -7,11 +7,11 @@ use dnnm_application::use_cases::edit_app_pool::{self as use_case, EditAppPoolRe
 
 use crate::Services;
 
-/// The command palette's entry (`MainWindow.Commands.cs`).
+/// The command palette's entry.
 pub const COMMAND_ID: &str = "project.editAppPool";
 pub const COMMAND: &str = "Edit app pool…";
 pub const COMMAND_KEYWORDS: &str = "application pool clr pipeline identity 32-bit idle iis";
-/// The Details' IIS tab (`ProjectView.xaml`).
+/// The Details' IIS tab.
 pub const BUTTON: &str = "Edit app pool…";
 pub const BUTTON_TOOLTIP: &str = ".NET CLR version, pipeline, 32-bit, identity, idle time-out, start mode";
 

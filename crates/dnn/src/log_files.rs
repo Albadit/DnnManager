@@ -1,6 +1,5 @@
-//! Reading what DNN logs - its own logs (`Portals\_default\Logs`) and its database scripts' (`Providers\DataProviders\
-//! SqlDataProvider`) - the same way for the installer and the upgrade's checks (`src/DnnManager.Infrastructure/Dnn/
-//! DnnLogFiles.cs`, with `DnnInstaller.LogTime`).
+//! Reading what DNN logs - its own logs (`Portals\_default\Logs`) and its database scripts'
+//! (`Providers\DataProviders\SqlDataProvider`) - the same way for the installer and the upgrade's checks.
 
 use std::path::Path;
 use std::time::SystemTime;

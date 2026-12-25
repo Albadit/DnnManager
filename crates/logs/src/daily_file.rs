@@ -1,5 +1,5 @@
-//! DNN Manager's own log (`DailyLogFile` in `DnnManager.Infrastructure/Files/DailyLogFile.cs`): lines appended to
-//! `logs\dnnmanager-yyyyMMdd.log` in the user's DNN Manager folder, a new file each day.
+//! DNN Manager's own log: lines appended to `logs\dnnmanager-yyyyMMdd.log` in the user's DNN Manager folder, a new file
+//! each day.
 //!
 //! - Files older than 30 days go, and those of the name before 1.7.4 (`dnnmanager-yyyy-MM-dd.log`) - at the start and
 //!   at each new day. A day's file stops at 50 MB, saying so; all the files together stay under 200 MB, oldest first.

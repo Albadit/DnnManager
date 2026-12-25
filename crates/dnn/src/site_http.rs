@@ -1,7 +1,6 @@
 //! Requests to a DNN site on this PC: to 127.0.0.1 on the site's port with the site's host name, so they don't depend
 //! on the host name resolving - the IIS binding routes them. `Session` is a DNN site seen as a browser sees it -
-//! following redirects, keeping cookies, and signing in through DNN's own login form
-//! (`src/DnnManager.Infrastructure/Dnn/DnnHttpSession.cs`).
+//! following redirects, keeping cookies, and signing in through DNN's own login form.
 
 use std::collections::HashMap;
 use std::io::Read;

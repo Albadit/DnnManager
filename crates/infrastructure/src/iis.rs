@@ -1,6 +1,6 @@
 //! IIS through its own command line, `%windir%\System32\inetsrv\appcmd.exe` - the WPF app uses
-//! Microsoft.Web.Administration, which has no Rust counterpart (`IisManager.cs`). Reading IIS's configuration needs
-//! administrator rights, as it does for the WPF app. Why appcmd for each write: [`crate::iis_admin`].
+//! Microsoft.Web.Administration, which has no Rust counterpart. Reading IIS's configuration needs administrator rights,
+//! as it does for the WPF app. Why appcmd for each write: [`crate::iis_admin`].
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};

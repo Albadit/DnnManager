@@ -1,4 +1,4 @@
-//! What keeps a folder from being deleted (`Files/FileLockService.cs`), found two ways:
+//! What keeps a folder from being deleted, found two ways:
 //! - the Restart Manager (what installers use to find "files in use") for processes with files open, and
 //! - each process's current directory, read from its PEB - a terminal `cd`'d into the folder holds no file open, yet
 //!   Windows won't delete a directory that is some process's working folder.

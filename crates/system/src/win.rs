@@ -143,38 +143,6 @@ pub fn known_folder(id: &windows::core::GUID) -> Option<PathBuf> {
     }
 }
 
-/// A string value from the registry as written - `%variables%` not filled in; None when it isn't there.
-pub fn registry_string(root: windows::Win32::System::Registry::HKEY, key: &str, name: &str) -> Option<String> {
-    use windows::Win32::System::Registry::{RRF_NOEXPAND, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegGetValueW};
-    let key = wide(key);
-    let name = wide(name);
-    let mut size = 0u32;
-    let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND;
-    // SAFETY: the first call asks for the size; the buffer is that big for the second.
-    unsafe {
-        if RegGetValueW(root, PCWSTR(key.as_ptr()), PCWSTR(name.as_ptr()), flags, None, None, Some(&mut size)).is_err()
-        {
-            return None;
-        }
-        let mut buffer = vec![0u16; size as usize / 2 + 1];
-        let mut size = (buffer.len() * 2) as u32;
-        if RegGetValueW(
-            root,
-            PCWSTR(key.as_ptr()),
-            PCWSTR(name.as_ptr()),
-            flags,
-            None,
-            Some(buffer.as_mut_ptr() as *mut c_void),
-            Some(&mut size),
-        )
-        .is_err()
-        {
-            return None;
-        }
-        Some(from_wide(&buffer))
-    }
-}
-
 /// `at` in Windows' time zone: year, month, day, hour, minute, second.
 pub fn local_parts(at: std::time::SystemTime) -> Option<(u16, u16, u16, u16, u16, u16)> {
     use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};

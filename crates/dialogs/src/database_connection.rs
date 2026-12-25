@@ -1,8 +1,8 @@
-//! Change database connection (`Controls/DatabaseConnectionDialog.xaml(.cs)`): where a site's web.config points
-//! SiteSqlServer - the connection type, server, sign-in and database, the same fields as New project's Database card.
-//! Nothing in a database is moved or copied - only the connection changes, so it can be tested here (not required)
-//! before it is saved; saving what just failed asks for a second look. Emits `DialogEvent::Done(DatabaseConnection)`;
-//! the app runs `dnnm_wiring::change_database_connection` with it.
+//! Change database connection: where a site's web.config points SiteSqlServer - the connection type, server, sign-in
+//! and database, the same fields as New project's Database card. Nothing in a database is moved or copied - only the
+//! connection changes, so it can be tested here (not required) before it is saved; saving what just failed asks for a
+//! second look. Emits `DialogEvent::Done(DatabaseConnection)`; the app runs `dnnm_wiring::change_database_connection`
+//! with it.
 //!
 //! The fields' rules are [`ConnectionForm`], plain data the view reads its text fields into.
 

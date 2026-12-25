@@ -1,5 +1,5 @@
-//! What the app knows of IIS: `IIisManager`, `IisSiteRuntime`, `IisBinding`, `IisServerState` and `IisDetails.cs`
-//! (`IisSiteDetails`, `IisBindingDetails`, `IisCertificate`, `IisPoolDetails`, `IisPoolSettings`) of the C# app.
+//! What the app knows of IIS: the sites and whether they run, their bindings and certificates, their app pools and the
+//! pools' settings - and [`IisManager`], the trait it reads and changes them through.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};

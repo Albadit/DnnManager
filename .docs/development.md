@@ -100,9 +100,11 @@ pub fn remove_project(deps: &RemoveDeps, request: &RemoveRequest, op: &mut Opera
 DNN Manager runs elevated; what the user's account can change is untrusted input.
 
 - **Programs**: only `dnnm_infrastructure::process::run` (System32 programs, argument lists, no shell, a time limit)
-  or a program whose path only administrators can change. Never a command line built from strings.
+  or a program whose path only administrators can change (`dnnm_infrastructure::trust`, the one check), looked up on
+  the computer's PATH, never the user's (`dnnm_infrastructure::machine_path`). Never a command line built from strings.
 - **Paths** in folders others can write (a site, the projects folder, Documents): compare with
-  `web_config::is_inside`, check for links before a write or delete, never follow a link or junction.
+  `web_config::is_inside`, check for links before a write or delete, never follow a link or junction. Windows also refuses DNN Manager a
+  junction made without administrator rights (`dnnm_wiring::start::refuse_untrusted_junctions`).
 - **Zip files**: entry by entry, refuse entries outside the target and check sizes first.
 - **XML**: `web_config::load_site_xml` refuses a DTD.
 - **SQL**: values as parameters; a name in SQL text quoted as `[name]` with `]` doubled. Passwords never in a command

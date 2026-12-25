@@ -1,6 +1,6 @@
-//! The getting started guide - `Controls/GuideDialog.xaml(.cs)` with its texts from `Services/Onboarding.cs` - and,
-//! with fewer pages, a page's help (F1) or what a new version added: one page at a time, the pages listed on the left,
-//! Back and Next at the bottom (Enter is Next), Skip guide or Esc to leave at any time. It emits a [`GuideResult`].
+//! The getting started guide and, with fewer pages, a page's help (F1) or what a new version added: one page at a time,
+//! the pages listed on the left, Back and Next at the bottom (Enter is Next), Skip guide or Esc to leave at any time.
+//! It emits a [`GuideResult`].
 //!
 //! The texts are written for someone who has never used DNN Manager, IIS or DNN; change them with the UI they
 //! describe. [`onboarding`] keeps which guide the user saw (the `onboarding` state area, as the WPF app keeps it).
@@ -33,7 +33,7 @@ pub enum GuideRisk {
     Destructive,
 }
 
-/// One line of a guide page: an icon, a name and what it means or does. `icon` is an icon key of `Themes/Icons.xaml`
+/// One line of a guide page: an icon, a name and what it means or does. `icon` is an icon key
 /// (`GlyphPlay`, `FlameFilled`, `LayoutPanel`), a number (a step in a list) or `Dot.Running` / `Dot.Stopped` /
 /// `Dot.Busy` / `Dot.None` (the Projects table's status dot). `**text**` in `text` is bold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1308,7 +1308,7 @@ fn badge(risk: GuideRisk, cx: &App) -> Option<impl IntoElement> {
     )
 }
 
-/// A glyph key of `Themes/Icons.xaml` the guide uses, by its code point.
+/// A glyph key the guide uses, by its code point.
 pub fn glyph(key: &str) -> Option<Icon> {
     Some(match key {
         "GlyphAdd" => Icon::Add,
@@ -1363,7 +1363,7 @@ fn item_icon(key: &'static str, cx: &App) -> gpui::AnyElement {
     }
 }
 
-/// `FlameFilled` of `Themes/Icons.xaml` (16 × 16 path data), filled in KeepWarmFg, 14 px as the guide draws it.
+/// The keep-warm flame (16 × 16 path data), filled in KeepWarmFg, 14 px as the guide draws it.
 const FLAME_FILLED: &str = "M4.11056 6.18914L4.10959 6.19037L4.10785 6.19258L4.1029 6.19894L4.08731 6.21936C4.07451 6.23635 4.057 6.26009 4.03559 6.29026C3.99281 6.35055 3.93432 6.43679 3.86679 6.54649C3.732 6.76546 3.55959 7.08054 3.40429 7.47178C3.0944 8.25245 2.84483 9.35744 3.12312 10.6086C3.38774 11.7982 3.89791 12.9035 4.78195 13.7126C5.67415 14.5292 6.89927 15 8.50338 15C10.1211 15 11.3875 14.4571 12.2463 13.5266C13.0989 12.6027 13.5034 11.3471 13.5034 10C13.5034 9.14123 13.2179 8.31144 12.8341 7.53604C12.4688 6.7979 11.9948 6.07168 11.5492 5.38919C11.5274 5.35579 11.5057 5.32249 11.484 5.2893C11.0111 4.56435 10.5805 3.89406 10.2945 3.25635C10.0087 2.61894 9.89683 2.07627 9.99247 1.59806C10.0219 1.45117 9.98382 1.29885 9.88885 1.18301C9.79389 1.06716 9.65198 1 9.50218 1C9.08022 1 8.377 1.14838 7.70997 1.49339C7.03689 1.84154 6.33312 2.42606 6.02784 3.34189C5.63773 4.51222 6.08683 5.83198 6.47104 6.66488C6.64207 7.03564 6.49357 7.44529 6.20976 7.5872C5.94247 7.72084 5.61745 7.6125 5.48381 7.34521L4.9494 6.27639C4.87302 6.12365 4.72397 6.02044 4.55412 6.0027C4.38427 5.98497 4.21685 6.05547 4.11056 6.18914Z";
 
 /// One command of an SVG path with absolute coordinates: `M`, `L`, `C`, `Z` - all the flame uses.

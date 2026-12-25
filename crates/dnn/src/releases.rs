@@ -1,6 +1,6 @@
-//! The DNN releases of a GitHub repository (`src/DnnManager.Infrastructure/Github/GitHubDnnReleaseService.cs`,
-//! `IDnnReleaseService`). Each list GitHub returns is saved in `dnnmanager.db` (`dnn_releases`) in place of the one
-//! before, so New project still offers the versions - and sets up the kept packages - when GitHub can't be reached.
+//! The DNN releases of a GitHub repository. Each list GitHub returns is saved in `dnnmanager.db` (`dnn_releases`) in
+//! place of the one before, so New project still offers the versions - and sets up the kept packages - when GitHub
+//! can't be reached.
 
 use std::path::PathBuf;
 use std::sync::LazyLock;

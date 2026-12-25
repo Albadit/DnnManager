@@ -1,8 +1,7 @@
-//! Docker (`Docker/DockerNames.cs`, `Docker/DockerComposeService.cs`, and `GetDockerStatusAsync` of
-//! `Prereq/WindowsPrerequisiteChecker.cs`): the container's and volume's names checked where they are used, the
-//! shared SQL Server container's docker-compose.yml made from the settings - shown with a placeholder instead of the sa
-//! password, run with the real one handed to `docker compose` on standard input so it is never written to a file -
-//! and what Docker and the container are doing.
+//! Docker: the container's and volume's names checked where they are used, the shared SQL Server container's
+//! docker-compose.yml made from the settings - shown with a placeholder instead of the sa password, run with the real
+//! one handed to `docker compose` on standard input so it is never written to a file - and what Docker and the
+//! container are doing.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

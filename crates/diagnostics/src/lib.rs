@@ -1,6 +1,6 @@
-//! A site's Details view (`ProjectView`'s tabs General, IIS, DNN, Database and Advanced) as plain data: what is
-//! read about the site (`src/DnnManager.Infrastructure/Diagnostics`: web.config, assemblies, folders, the database)
-//! and how `ProjectDiagnostics.cs` turns it into sections and rows - and the issues it finds.
+//! A site's Details view (`ProjectView`'s tabs General, IIS, DNN, Database and Advanced) as plain data: what is read
+//! about the site (web.config, assemblies, folders, the database) and how it becomes sections and rows - and the issues
+//! it finds.
 //!
 //! How the app uses it:
 //!

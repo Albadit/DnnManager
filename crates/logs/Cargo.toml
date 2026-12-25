@@ -1,6 +1,6 @@
 [package]
 name = "dnnm-logs"
-description = "A site's logs for the Logs tab, and DNN Manager's own daily log file (the C# SiteLogs, DailyLogFile, ActivityLog)."
+description = "A site's logs for the Logs tab, and DNN Manager's own daily log file."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

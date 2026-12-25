@@ -1,8 +1,7 @@
-//! DNN Manager's own updates - `Updates/AppRelease.cs` (the newest release from GitHub), `Updates/UpdateDownloader.cs`
-//! (the download, checked by size, SHA-256 and the version in the file) and `Updates/UpdateTarget.cs` (installed or
-//! portable). Applying it is [`crate::update_helper`].
+//! DNN Manager's own updates - the newest release from GitHub, the download (checked by size, SHA-256 and the version
+//! in the file), and whether this DNN Manager is installed or portable. Applying it is [`crate::update_helper`].
 //!
-//! Deviation: `Files/StalledRead.cs` ends a download when nothing arrives for 60 seconds; ureq has no per-read idle
+//! Deviation: the C# ends a download when nothing arrives for 60 seconds; ureq has no per-read idle
 //! limit, so a download gets 60 seconds to connect and answer and 30 minutes in all, and Cancel is checked between
 //! reads.
 
@@ -382,11 +381,6 @@ impl UpdateTarget {
             }
         }
         is_single_file.then(|| Self { kind: UpdateKind::Portable, app_exe: exe.to_path_buf(), all_users: false })
-    }
-
-    /// [`detect`](Self::detect) with [`installed_locations`].
-    pub fn detect_here(exe: Option<&Path>, is_single_file: bool) -> Option<Self> {
-        Self::detect(exe, is_single_file, &installed_locations())
     }
 }
 

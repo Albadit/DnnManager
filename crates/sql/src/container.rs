@@ -1,7 +1,7 @@
-//! The shared SQL Server container, through `sqlcmd` inside it (`Sql/SqlServerService.cs`, `ISqlServerService`).
-//! The password reaches sqlcmd as SQLCMDPASSWORD, which `docker exec -e` takes from docker's own environment - never
-//! on a command line, where Docker keeps an exec's arguments. A query with a password in it goes on sqlcmd's standard
-//! input. A BACKUP or RESTORE is tagged (`-H`) so a cancel can end it in SQL Server too (pkill, then KILL).
+//! The shared SQL Server container, through `sqlcmd` inside it. The password reaches sqlcmd as SQLCMDPASSWORD, which
+//! `docker exec -e` takes from docker's own environment - never on a command line, where Docker keeps an exec's
+//! arguments. A query with a password in it goes on sqlcmd's standard input. A BACKUP or RESTORE is tagged (`-H`) so a
+//! cancel can end it in SQL Server too (pkill, then KILL).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

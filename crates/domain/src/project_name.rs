@@ -1,4 +1,4 @@
-//! `src/DnnManager.Domain/ProjectName.cs`: the name becomes a folder, an IIS site, a hostname and a database name.
+//! A project's name: it becomes a folder, an IIS site, a hostname and a database name.
 
 /// The longest name a project can have.
 pub const PROJECT_NAME_MAX_LENGTH: usize = 48;

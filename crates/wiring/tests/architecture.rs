@@ -26,7 +26,8 @@ const ALLOWED: &[(&str, &[&str])] = &[
     // Interaction.
     // The theme and the density are settings; their types come from the application.
     ("dnnm-ui", &["dnnm-application"]),
-    ("dnnm-terminal", &["dnnm-ui"]),
+    // An Administrator terminal starts only a shell the one trust check lets through (infrastructure).
+    ("dnnm-terminal", &["dnnm-ui", "dnnm-infrastructure"]),
     ("dnnm-tray", &["dnnm-ui"]),
     ("dnnm-dialogs", &["dnnm-domain", "dnnm-application", "dnnm-wiring", "dnnm-terminal", "dnnm-ui"]),
     (

@@ -1,7 +1,7 @@
-//! A project's backups for the app - the Export and Restore backup menus' texts (`ProjectMenu.cs`, `ProjectEdits.cs`),
-//! where backups and deployment packages go (`AppDataPaths`), the backups Restore offers (`ProjectBackups.List`), the
-//! cleanup by `backups.keepDays` (`AppDataCleaner.DeleteExpired`, run at start by `Program.DeleteExpiredBackups`) -
-//! and what the backup use cases share: the site's files, SqlPackage and the databases.
+//! A project's backups for the app - the Export and Restore backup menus' texts, where backups and deployment packages
+//! go (`AppDataPaths`), the backups Restore offers (`ProjectBackups.List`), the cleanup by `backups.keepDays`
+//! (`AppDataCleaner.DeleteExpired`, run at start by `Program.DeleteExpiredBackups`) - and what the backup use cases
+//! share: the site's files, SqlPackage and the databases.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -30,7 +30,6 @@ pub mod texts {
     pub const OPEN_BACKUPS_FOLDER: &str = "Open backups folder";
     /// The submenu (`Restore backup ▸`): enabled while the site's folder is there; its items are read as it opens.
     pub const RESTORE_BACKUP: &str = "Restore backup";
-    pub const RESTORE_BACKUP_TOOLTIP: &str = "Puts the site and its database back from a backup.";
     /// While the backups are read.
     pub const READING: &str = "Reading…";
     /// The only (disabled) item when there is no complete backup.

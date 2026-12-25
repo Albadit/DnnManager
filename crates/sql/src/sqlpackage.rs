@@ -1,6 +1,6 @@
-//! Microsoft's SqlPackage: a database to a `.bacpac` and back (`Sql/SqlPackageService.cs`, `IBacpacService`) - the
-//! supported way to copy an Azure SQL Database, which can't make a native .bak. Installed on first use as a .NET tool
-//! in DNN Manager's own tools folder (`%ProgramData%\DnnManager\tools`), which only administrators can change.
+//! Microsoft's SqlPackage: a database to a `.bacpac` and back - the supported way to copy an Azure SQL Database, which
+//! can't make a native .bak. Installed on first use as a .NET tool in DNN Manager's own tools folder
+//! (`%ProgramData%\DnnManager\tools`), which only administrators can change.
 //!
 //! As in the C#, the connection string - password included - is on SqlPackage's command line: Import and Export take
 //! no publish profile, and the other ways (/SourcePassword, /TargetPassword) are command-line arguments too. SqlPackage

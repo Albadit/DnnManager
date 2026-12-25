@@ -1,6 +1,6 @@
-//! Rename project (`Controls/RenameProjectDialog.xaml(.cs)`): the project's new name - checked as it is typed - and
-//! whether its host name and its database are renamed with it. Emits `DialogEvent::Done(RenameProjectRequest)`; the
-//! app runs `dnnm_wiring::rename_project::rename_project` with it.
+//! Rename project: the project's new name - checked as it is typed - and whether its host name and its database are
+//! renamed with it. Emits `DialogEvent::Done(RenameProjectRequest)`; the app runs
+//! `dnnm_wiring::rename_project::rename_project` with it.
 //!
 //! What it shows comes from `dnnm_wiring::rename_project::dialog_facts` (IIS's sites, the host name and database to
 //! offer). The XAML selects the name when the dialog opens; here the cursor is put after it (Ctrl+A selects it).

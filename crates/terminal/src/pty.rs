@@ -1,4 +1,4 @@
-//! A program running in a Windows pseudo console (ConPTY) - ports `Infrastructure/Terminal/PseudoConsole.cs`.
+//! A program running in a Windows pseudo console (ConPTY).
 //!
 //! What it prints arrives on [`PseudoConsole::take_output`] as UTF-8 with VT escape sequences, and what is written to
 //! [`PseudoConsole::input`] is its keyboard. This is how Windows Terminal and VS Code host a shell. Needs Windows 10
@@ -209,7 +209,7 @@ unsafe fn spawn(
 
             // DNN Manager's environment - for an Administrator shell without what would make it (or a program run in
             // it) load other code with those rights.
-            let folders = harden.then(crate::environment::system_folders);
+            let folders = harden.then(dnnm_infrastructure::machine_path::system_folders);
             let variables =
                 std::env::vars_os().map(|(n, v)| (n.to_string_lossy().into_owned(), v.to_string_lossy().into_owned()));
             let environment: Vec<u16> =

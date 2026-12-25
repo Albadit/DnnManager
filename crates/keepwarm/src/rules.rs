@@ -1,4 +1,4 @@
-//! The rules keep warm goes by, apart from the service that follows them - `KeepWarmRules.cs`.
+//! The rules keep warm goes by, apart from the service that follows them.
 //!
 //! Why a local DNN site is slow after a while without visits: IIS shuts an app pool's worker process down after its
 //! idle time-out (20 minutes by default), and the next request starts a new one - ASP.NET and DNN start up again, which

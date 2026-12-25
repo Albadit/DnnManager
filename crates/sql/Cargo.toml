@@ -1,6 +1,6 @@
 [package]
 name = "dnnm-sql"
-description = "SQL Server for DNN Manager: site databases, the Docker SQL container, sqlcmd, SqlPackage and DNN's membership passwords (the C# Infrastructure/Sql, Docker and Dnn/MembershipPasswords)."
+description = "SQL Server for DNN Manager: site databases, the Docker SQL container, sqlcmd, SqlPackage and DNN's membership passwords."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,7 +11,6 @@ dnnm-application.workspace = true
 dnnm-infrastructure.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "macros", "io-util"] }
 tokio-util = { version = "0.7", features = ["compat"] }
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
 sha1 = "0.11"
 sha2 = "0.11"
 md-5 = "0.11"
@@ -37,9 +36,6 @@ features = ["tds73", "rustls", "sql-browser-tokio"]
 version = "0.62"
 features = [
     "Win32_Foundation",
-    "Win32_NetworkManagement_IpHelper",
-    "Win32_NetworkManagement_Ndis",
-    "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",

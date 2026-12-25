@@ -1,6 +1,6 @@
-//! A project's dated backups (`UseCases/ProjectBackups.cs`, `LocalSqlContainer.IsBackupFile`) and what Export,
-//! Export for deployment and Restore backup see the site's files and its database through - the C#'s
-//! `IProjectFileCopier`, `IBacpacService` and `IDatabaseProvisioner`, as far as these three use cases use them.
+//! A project's dated backups and what Export, Export for deployment and Restore backup see the site's files and its
+//! database through - the C#'s `IProjectFileCopier`, `IBacpacService` and `IDatabaseProvisioner`, as far as these three
+//! use cases use them.
 //!
 //! A backup is a folder `<backups>\<project>\<project>_<yyyyMMdd_HHmmss>\` in `Documents\DnnManager\backups` - outside
 //! the site, so IIS never serves it, a site export never includes it, and it is kept when the project is removed.

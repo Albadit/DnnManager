@@ -1,6 +1,6 @@
-//! The commands (`MainWindow.Commands.cs`): what the palette lists and the shortcuts run - word for word, with
-//! their ids, areas and default shortcuts. A command whose feature isn't ported isn't listed; a project command
-//! asks which project ("choose a project").
+//! The commands: what the palette lists and the shortcuts run - word for word, with their ids, areas and default
+//! shortcuts. A command whose feature isn't ported isn't listed; a project command asks which project ("choose a
+//! project").
 
 use dnnm_application::state::StateStore;
 use gpui::{App, Context, SharedString, WeakEntity, Window};

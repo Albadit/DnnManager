@@ -1,4 +1,4 @@
-//! Windows event log entries that match a filter (`EventLogTail` in `SiteLogs.cs`): the newest ones, then each new one.
+//! Windows event log entries that match a filter: the newest ones, then each new one.
 //!
 //! The C# reads them with `EventLogReader` and is pushed new ones by an `EventLogWatcher`. The port uses the same
 //! Windows API underneath (wevtapi: `EvtQuery`, `EvtNext`, `EvtRender`, `EvtFormatMessage`) and pulls instead of

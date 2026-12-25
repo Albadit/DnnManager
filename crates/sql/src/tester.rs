@@ -1,5 +1,4 @@
-//! Signing in to a site's database as its web.config says (`Sql/SqlConnectionTester.cs`), and what the Projects table
-//! shows of each site's database (`Sql/SiteDatabaseChecks.cs`, the SQL part of `Monitoring/ServerStateMonitor.cs`).
+//! Signing in to a site's database as its web.config says, and what the Projects table shows of each site's database.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;
@@ -221,7 +220,7 @@ pub fn site_sql_connection(
         return None;
     }
     if connection.windows_authentication {
-        SqlServerAddress::may_sign_in_as_user(&connection.server, chosen)
+        crate::address::may_sign_in_as_user(&connection.server, chosen)
             .then(|| SiteSqlConnection::new(&connection.server, &connection.database, "", ""))
     } else {
         Some(SiteSqlConnection::new(&connection.server, &connection.database, &connection.user, &connection.password))

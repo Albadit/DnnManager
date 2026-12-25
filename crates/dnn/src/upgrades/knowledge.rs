@@ -1,7 +1,7 @@
-//! What is known about each step of DNN's suggested upgrade path - the one place to maintain it
-//! (`src/DnnManager.Application/Upgrades/DnnUpgradeKnowledge.cs`). Each step: its requirements (checked before the
-//! upgrade starts), warnings, breaking changes and known issues (shown in the plan), and how DNN Manager's tests carried
-//! it out on real sites. When DNN adds a version to its path, add a step at the end.
+//! What is known about each step of DNN's suggested upgrade path - the one place to maintain it. Each step: its
+//! requirements (checked before the upgrade starts), warnings, breaking changes and known issues (shown in the plan),
+//! and how DNN Manager's tests carried it out on real sites. When DNN adds a version to its path, add a step at the
+//! end.
 
 use std::sync::LazyLock;
 

@@ -1,6 +1,6 @@
-//! The window (`MainWindow.xaml`): the title bar with the command center and the layout and window buttons, the
-//! sidebar, the page, the bottom panel, the status bar, the toasts, the gear's and Help's menus, Settings and
-//! Troubleshoot over the page, the dialogs and the tour.
+//! The window: the title bar with the command center and the layout and window buttons, the sidebar, the page, the
+//! bottom panel, the status bar, the toasts, the gear's and Help's menus, Settings and Troubleshoot over the page, the
+//! dialogs and the tour.
 
 use dnnm_application::state::StateStore;
 use dnnm_ui::px;
@@ -310,7 +310,7 @@ pub(crate) fn marks_by_line(
 /// What runs once the What's new dialog at the start has gone (the guide).
 type AfterNotes = Box<dyn FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 
-/// The sidebar is dragged between these (`MainWindow.Layout.cs`); under half the smallest it closes.
+/// The sidebar is dragged between these; under half the smallest it closes.
 const MIN_SIDEBAR: f32 = 160.0;
 const MAX_SIDEBAR: f32 = 600.0;
 const MIN_PANEL: f32 = 90.0;
@@ -814,6 +814,16 @@ impl Workspace {
     fn checks_at_start(&mut self, cx: &mut Context<Self>) {
         let settings = self.store.read(cx).settings.clone();
         self.report_update_result(cx);
+        cx.spawn(async move |ws, cx| {
+            let removed = cx.background_executor().spawn(async { dnnm_wiring::app_data::remove_unsafe_sign_in_task() });
+            if let Some(removed) = removed.await {
+                log::warn!("{removed}");
+                let _ = ws.update(cx, |ws, cx| {
+                    ws.store.update(cx, |s, cx| s.toast(ToastKind::Warning, removed, false, cx));
+                });
+            }
+        })
+        .detach();
         if settings.get("updates.checkAtStart").is_none_or(|v| v.eq_ignore_ascii_case("true")) {
             self.check_for_updates(None, false, cx);
         }
@@ -986,8 +996,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Customize Layout (`MainWindow.Layout.cs`): the parts shown, the sidebar's side, where the panel reaches, where
-    /// the palette opens, the density - a checklist that stays open; ↺ puts it all back.
+    /// Customize Layout: the parts shown, the sidebar's side, where the panel reaches, where the palette opens, the
+    /// density - a checklist that stays open; ↺ puts it all back.
     pub(crate) fn customize_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let weak = cx.entity().downgrade();
         let refresh_weak = weak.clone();
@@ -1188,11 +1198,11 @@ impl Render for Workspace {
         }
         // The sash's grab area: the gap between the cards; in Compact, where the parts touch, 4 px around their line.
         let sash_size = if compact_density { px(4.0) } else { gap };
-        // A sash (`Sash.cs`): three dots in its middle say it can be dragged (in Compact a 1 px line marks it instead);
-        // under the mouse and while dragged a blue line with round ends runs along it - as thick as the sash itself, so
-        // every lit sash is the same and none sits half a pixel off (a thinner line in the 5 px gap would).
-        // The lit line is always as thick as the sash and only its colour changes: GPUI's group hover takes a colour but
-        // not a size, so a 1 px line widened on hover stayed 1 px under the mouse (and was thick only while dragged).
+        // A sash: three dots in its middle say it can be dragged (in Compact a 1 px line marks it instead); under the
+        // mouse and while dragged a blue line with round ends runs along it - as thick as the sash itself, so every lit
+        // sash is the same and none sits half a pixel off (a thinner line in the 5 px gap would). The lit line is
+        // always as thick as the sash and only its colour changes: GPUI's group hover takes a colour but not a size, so
+        // a 1 px line widened on hover stayed 1 px under the mouse (and was thick only while dragged).
         let sash_line = move |vertical: bool, group: &'static str, active: bool| {
             let rest = div().absolute().bg(c.sidebar_border);
             let rest = if vertical {

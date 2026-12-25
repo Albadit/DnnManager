@@ -1,8 +1,7 @@
-//! New project joined to what it acts on: [`setup_project`] runs `SetupProjectUseCase` with GitHub's releases, the
-//! DNN package and installer (`dnnm-dnn`), SQL Server and the container (`dnnm-sql`), IIS's Windows features
-//! (`dnnm-system`) and the site's web.config; [`PageLookups`] is what the New project page asks while it is filled in
-//! (`SetupPage.xaml.cs`'s services), and [`load_form_draft`] / [`save_form_draft`] keep its draft in the `state` table
-//! as the WPF app's `FormDraft` does.
+//! New project joined to what it acts on: [`setup_project`] runs `SetupProjectUseCase` with GitHub's releases, the DNN
+//! package and installer (`dnnm-dnn`), SQL Server and the container (`dnnm-sql`), IIS's Windows features
+//! (`dnnm-system`) and the site's web.config; [`PageLookups`] is what the New project page asks while it is filled in,
+//! and [`load_form_draft`] / [`save_form_draft`] keep its draft in the `state` table.
 //!
 //! Written here because no other crate has them yet: DNN's `InstallerSql` over `dnnm-sql` ([`SiteSql`]),
 //! `ProjectScaffolder.EnsureGitignore`, `SqlPasswords.New` and `LocalSqlContainer.FreeLoginFor`.
@@ -23,7 +22,7 @@ use dnnm_application::use_cases::setup_project::{
     DatabaseConnection, DatabaseKind, DnnAccount, NewProjectLookups, PageSecrets, SetupDeps, SetupOptions,
     SetupProjectRequest, SetupSystem, SiteAddress,
 };
-use dnnm_dnn::install::{self as dnn_install, DnnSiteAddress};
+use dnnm_dnn::install::{self as dnn_install, DnnSiteAddress, random_below};
 use dnnm_dnn::installer::{DbVersion, HostPasswordOutcome, Installer, InstallerSql, VersionOrder};
 use dnnm_dnn::packages::{PackageInstaller, PackageOptions};
 use dnnm_dnn::releases::{GitHubHttp, ReleaseService, ReleaseStore};
@@ -205,20 +204,6 @@ pub fn new_sql_password() -> String {
         chars.swap(i, random_below(i + 1));
     }
     String::from_utf8(chars).expect("ASCII")
-}
-
-/// A uniform random number below `n` from the system's cryptographic generator (`RandomNumberGenerator.GetInt32`).
-fn random_below(n: usize) -> usize {
-    let n = n as u64;
-    let zone = u64::MAX - u64::MAX % n;
-    loop {
-        let mut bytes = [0u8; 8];
-        getrandom::fill(&mut bytes).expect("the system's random numbers");
-        let value = u64::from_le_bytes(bytes);
-        if value < zone {
-            return (value % n) as usize;
-        }
-    }
 }
 
 /// The SQL login a project's site signs in to the container with: `dnn_<project>` (`LocalSqlContainer.SiteLoginFor`).
@@ -703,7 +688,7 @@ impl SetupSystem for WiredSetup {
 }
 
 /// `iis.requiredFeatures` of the settings - each item's `name` and `label` row - or the defaults.
-fn iis_features(settings: &Settings) -> Vec<dnnm_system::prereq::IisFeature> {
+pub(crate) fn iis_features(settings: &Settings) -> Vec<dnnm_system::prereq::IisFeature> {
     let key = "iis.requiredFeatures";
     let count: usize = settings.rows().get(key).and_then(|c| c.parse().ok()).unwrap_or(0);
     let listed: Vec<_> = (0..count)

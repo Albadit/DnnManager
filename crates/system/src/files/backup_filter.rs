@@ -1,7 +1,6 @@
-//! A site's `_backup.filter` (`DnnManager.Application/UseCases/BackupFilter.cs`): the files and folders a backup leaves
-//! out, one per line, in the format Azure App Service uses - paths from `D:\home`, so `\site\wwwroot\App_Data\Search`
-//! is the site's `App_Data\Search`. A path without the `\site\wwwroot` prefix is taken as relative to the site root. A
-//! folder leaves out everything in it.
+//! A site's `_backup.filter`: the files and folders a backup leaves out, one per line, in the format Azure App Service
+//! uses - paths from `D:\home`, so `\site\wwwroot\App_Data\Search` is the site's `App_Data\Search`. A path without the
+//! `\site\wwwroot` prefix is taken as relative to the site root. A folder leaves out everything in it.
 
 use std::path::Path;
 

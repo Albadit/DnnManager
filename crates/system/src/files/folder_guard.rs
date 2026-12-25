@@ -1,8 +1,8 @@
-//! Keeps the projects folder (`C:\DNN`) to SYSTEM, Administrators and you (`Files/ProjectsFolderGuard.cs`). A folder
-//! made at the root of C: inherits "Authenticated Users: Modify" - every account on the PC could read each site's
-//! web.config (its database password) and change its bin folder. Each site's folder keeps the rights DNN Manager gives
-//! IIS on it and no more: what older versions gave (Full control for IIS_IUSRS, IUSR and the app pool) is lowered.
-//! The caller runs [`secure`] in the background at the start and whenever the projects folder changes.
+//! Keeps the projects folder (`C:\DNN`) to SYSTEM, Administrators and you. A folder made at the root of C: inherits
+//! "Authenticated Users: Modify" - every account on the PC could read each site's web.config (its database password)
+//! and change its bin folder. Each site's folder keeps the rights DNN Manager gives IIS on it and no more: what older
+//! versions gave (Full control for IIS_IUSRS, IUSR and the app pool) is lowered. The caller runs [`secure`] in the
+//! background at the start and whenever the projects folder changes.
 //!
 //! [`projects_folder_problem`] is `SettingRules.ProjectsFolderProblem` from the C# Application - ported here because
 //! the guard can't run without it; it belongs in `dnnm-application` once the settings rules are ported there.

@@ -1,7 +1,7 @@
-//! The Details' database read (`Infrastructure/Diagnostics/DatabaseInspector.cs`): `dnnm_diagnostics`'
-//! [`DatabaseInspector`] with `dnnm-sql`'s client. It signs in with the site's own web.config connection - its login,
-//! or Windows authentication as DNN Manager's user - never DNN Manager's settings, and only reads: SELECTs and server
-//! properties, the queries of [`dnnm_diagnostics::database::queries`] word for word.
+//! The Details' database read: `dnnm_diagnostics`' [`DatabaseInspector`] with `dnnm-sql`'s client. It signs in with the
+//! site's own web.config connection - its login, or Windows authentication as DNN Manager's user - never DNN Manager's
+//! settings, and only reads: SELECTs and server properties, the queries of [`dnnm_diagnostics::database::queries`] word
+//! for word.
 //!
 //! Differs from the C#: the connection's application name is the client's own ("DNN Manager", not "DNN Manager
 //! (Details)" - `dnnm-sql` sets it for every connection), and the host settings' parameters are named `@P1`… (tiberius')

@@ -1,4 +1,4 @@
-//! DNN Manager's block in the Windows hosts file - `Hosts/HostsFile.cs` and the sync of `Hosts/HostsFileService.cs`.
+//! DNN Manager's block in the Windows hosts file.
 //!
 //! The host names of the IIS sites (`mysite.dnndev.me`, or a custom domain like `shop.test`) are kept in the hosts file
 //! so the sites open without internet, and a custom domain opens at all. The block, between its two marker lines, is

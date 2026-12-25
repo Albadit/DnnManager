@@ -1,5 +1,5 @@
-//! The design tokens of `Themes/LightTheme.xaml`, `Themes/DarkTheme.xaml` and `Themes/Tokens.xaml`, one for one -
-//! VS Code's Light Modern and Dark Modern. Every view takes its colours and sizes from here, never inline.
+//! The design tokens: the colours of VS Code's Light Modern and Dark Modern, and the sizes. Every view takes its
+//! colours and sizes from here, never inline.
 
 use crate::px;
 use gpui::{App, Global, Hsla, Pixels, SharedString, WindowAppearance, rgb, rgba};
@@ -104,7 +104,7 @@ pub struct Colors {
 }
 
 impl Colors {
-    /// `LightTheme.xaml` - VS Code's Light Modern.
+    /// VS Code's Light Modern.
     pub fn light() -> Self {
         Self {
             window_bg: c(0xFFFFFF),
@@ -183,7 +183,7 @@ impl Colors {
         }
     }
 
-    /// `DarkTheme.xaml` - VS Code's Dark Modern.
+    /// VS Code's Dark Modern.
     pub fn dark() -> Self {
         Self {
             window_bg: c(0x1F1F1F),
@@ -263,8 +263,8 @@ impl Colors {
     }
 }
 
-/// Text sizes by role, for the default body size 13 (`Tokens.xaml`); scaled by Settings → General's font size,
-/// keeping these proportions (`ThemeManager.ApplyLayout`).
+/// Text sizes by role, for the default body size 13; scaled by Settings → General's font size, keeping these
+/// proportions (`ThemeManager.ApplyLayout`).
 #[derive(Debug, Clone, Copy)]
 pub struct TextSizes {
     pub small: Pixels,

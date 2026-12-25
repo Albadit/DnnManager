@@ -1,6 +1,6 @@
-//! Troubleshoot (`Pages/TroubleshootPage.xaml(.cs)`), opened over the page like Settings: restart DNN Manager, clean
-//! up the data it keeps in `Documents\DnnManager`, reset its settings, or reset it to factory defaults. Nothing here
-//! touches a project's IIS site, folder or database.
+//! Troubleshoot, opened over the page like Settings: restart DNN Manager, clean up the data it keeps in
+//! `Documents\DnnManager`, reset its settings, or reset it to factory defaults. Nothing here touches a project's IIS
+//! site, folder or database.
 //!
 //! The view only asks: every button that changes something emits an event the app turns into its confirmation
 //! dialog; the app then runs the use case (`dnnm_application::use_cases::app_data`) off the UI thread, and tells the

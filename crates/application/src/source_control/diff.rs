@@ -191,13 +191,6 @@ pub fn text_of(bytes: &[u8]) -> Option<String> {
     is_text(bytes).then(|| String::from_utf8_lossy(strip_bom(bytes)).into_owned())
 }
 
-/// The file extensions shown as text without looking at the bytes first (the rest are shown when they are text).
-pub const TEXT_EXTENSIONS: &[&str] = &[
-    "cs", "cshtml", "razor", "vb", "vbhtml", "ascx", "aspx", "asmx", "ashx", "master", "js", "mjs", "ts", "tsx", "jsx",
-    "json", "css", "scss", "less", "html", "htm", "xml", "xsl", "xslt", "config", "resx", "txt", "md", "yml", "yaml",
-    "svg", "sql", "ps1", "bat", "cmd", "sh", "ini", "dnn", "manifest", "template", "tokens",
-];
-
 /// The side-by-side rows of `left` (the server's text) against `right` (the project's).
 pub fn side_by_side(left: &str, right: &str) -> SideBySide {
     let diff = TextDiff::from_lines(left, right);

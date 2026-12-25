@@ -1,6 +1,6 @@
 [package]
 name = "dnnm-application"
-description = "DNN Manager's use cases and the interfaces they see the system through (the C# DnnManager.Application)."
+description = "DNN Manager's use cases and the interfaces they see the system through."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

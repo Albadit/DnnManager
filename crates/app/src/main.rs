@@ -1,5 +1,5 @@
-//! DNN Manager in GPUI - the composition root (`Program.cs`): administrator rights, the settings, the theme, the
-//! key bindings and the window.
+//! DNN Manager in GPUI - the composition root: administrator rights, the settings, the theme, the key bindings and the
+//! window.
 
 // A window app: no console window behind it in a release build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -60,6 +60,9 @@ fn initial_bounds(state: &WindowState, cx: &App) -> WindowBounds {
 }
 
 fn main() {
+    // First, so the update's helper below has it too.
+    #[cfg(windows)]
+    let junctions_refused = start::refuse_untrusted_junctions();
     // The update's helper: a copy of this exe started with `--apply-update <plan>` - it installs the update once
     // DNN Manager has closed and starts it again, and never opens a window of its own.
     #[cfg(windows)]
@@ -94,6 +97,14 @@ fn main() {
     }
 
     let log_file = start::OwnLogFile::open();
+    #[cfg(windows)]
+    if !junctions_refused {
+        log::warn!(
+            "This Windows doesn't have the protection that keeps DNN Manager from following junctions other programs made \
+             (redirection trust). DNN Manager checks for them itself where it deletes and writes. Install Windows' latest \
+             updates to get it."
+        );
+    }
 
     Application::new().with_assets(assets::Assets).run(move |cx: &mut App| {
         let iis = match start::open_iis(fixture.as_deref()) {
@@ -130,7 +141,7 @@ fn main() {
         })
         .detach();
 
-        // Where it was left; else 1180 × 800, centred (`MainWindow.xaml`); at least 400 × 270.
+        // Where it was left; else 1180 × 800, centred; at least 400 × 270.
         let options = WindowOptions {
             window_bounds: Some(initial_bounds(&WindowState::load(store.read(cx).db()), cx)),
             titlebar: Some(TitlebarOptions {

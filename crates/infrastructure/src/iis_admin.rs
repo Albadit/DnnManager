@@ -1,6 +1,6 @@
-//! IIS administration through appcmd (`IisManager.cs`'s writes and its detailed reads): the argument lists DNN
-//! Manager passes to appcmd and icacls, and the parsers of the configuration it reads. Kept apart from running them so
-//! every command can be checked without changing IIS.
+//! IIS administration through appcmd, the writes and the detailed reads: the argument lists DNN Manager passes to
+//! appcmd and icacls, and the parsers of the configuration it reads. Kept apart from running them so every command can
+//! be checked without changing IIS.
 //!
 //! Why appcmd and not IIS's COM API (AHADMIN, `IAppHostWritableAdminManager`), operation by operation - appcmd
 //! commits each command as one change to applicationHost.config, as `ServerManager.CommitChanges` does:

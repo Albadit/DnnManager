@@ -1,6 +1,6 @@
 [package]
 name = "dnnm-dialogs"
-description = "DNN Manager's dialogs (src/DnnManager.Presentation/Controls/*Dialog.xaml) in GPUI."
+description = "DNN Manager's dialogs in GPUI."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

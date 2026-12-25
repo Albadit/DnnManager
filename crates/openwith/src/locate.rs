@@ -1,7 +1,6 @@
-//! Ports `Presentation/Services/IdeLocator.cs`: the code editors / IDEs installed on this PC - Visual Studio (through
-//! vswhere), VS Code and its forks, JetBrains Rider and IntelliJ IDEA, Sublime Text, Zed, Vim and Neovim, from their
-//! default install folders or PATH - and SQL Server Management Studio, for a project's database. Only what's found is
-//! offered.
+//! The code editors / IDEs installed on this PC - Visual Studio (through vswhere), VS Code and its forks, JetBrains
+//! Rider and IntelliJ IDEA, Sublime Text, Zed, Vim and Neovim, from their default install folders or PATH - and SQL
+//! Server Management Studio, for a project's database. Only what's found is offered.
 //!
 //! The search itself works on a [`Locations`] (the special folders and PATH) and a file check, so it is tested on a
 //! folder tree of its own; [`installed`] and [`management_studios`] run it once per run on this PC.

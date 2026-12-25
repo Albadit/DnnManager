@@ -1,6 +1,5 @@
-//! A website's logs and DNN Manager's own (`SiteLogCatalog`, `SiteLogSource`, `EventLogFilter` in
-//! `DnnManager.Infrastructure/SiteLogs/SiteLogs.cs`): DNN's log files, IIS's request logs and HTTP.sys's errors, the
-//! Windows event log entries about the site - and DNN Manager's daily log and the hosts file.
+//! A website's logs and DNN Manager's own: DNN's log files, IIS's request logs and HTTP.sys's errors, the Windows event
+//! log entries about the site - and DNN Manager's daily log and the hosts file.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;

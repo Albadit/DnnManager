@@ -1,5 +1,4 @@
-//! Whether an address answers - the status code it gives, or why it couldn't be reached
-//! (`src/DnnManager.Infrastructure/Github/HttpConnectivityChecker.cs`, `IHttpConnectivityChecker`).
+//! Whether an address answers - the status code it gives, or why it couldn't be reached.
 
 use std::time::Duration;
 

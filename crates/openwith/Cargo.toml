@@ -1,6 +1,6 @@
 [package]
 name = "dnnm-openwith"
-description = "The project menu's \"Open with\": the code editors, IDEs and SQL Server Management Studio found on this PC, started as the user (the C# IdeLocator, Unelevated, SsmsConnectDialog and SecretClipboard)."
+description = "The project menu's \"Open with\": the code editors, IDEs and SQL Server Management Studio found on this PC, started as the user."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

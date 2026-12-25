@@ -1,7 +1,6 @@
 //! What Clone, Host existing and Import share, and the traits they see SQL Server, web.config, files and the PC
-//! through: `LocalSqlContainer` (`UseCases/Provisioning.cs`), `SiteDatabases.cs`, `LocalDatabaseSwap`
-//! (`CloneProjectUseCase.cs`), `HostExistingProjectUseCase.DisableSslAsync`, `IisHostNames.cs`, the names of
-//! `ProjectBackups.cs` and the addresses of `AppOptions.cs`.
+//! through: the local SQL Server's databases and swapping one in, DNN's SSL setting, IIS host names, and the names of
+//! backups.
 
 use std::collections::BTreeMap;
 use std::fmt;

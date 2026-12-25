@@ -1,9 +1,8 @@
-//! New project: `SetupProjectUseCase` (`src/DnnManager.Application/UseCases/SetupProjectUseCase.cs`), with the parts of
-//! `LocalSqlContainer`, `AppOptions` and `IisHostNames` it uses. Downloads a DNN release into a folder of its own,
-//! creates its IIS website and its database, and - with an automatic install - installs DNN, so the first visit shows
-//! the new site instead of DNN's installation wizard. Everything that can be checked is checked before anything is
-//! created; a failure or a cancel undoes what was made, except a DNN install that started and failed - that is kept to
-//! look into.
+//! New project: `SetupProjectUseCase`, with the parts of `LocalSqlContainer`, `AppOptions` and `IisHostNames` it uses.
+//! Downloads a DNN release into a folder of its own, creates its IIS website and its database, and - with an automatic
+//! install - installs DNN, so the first visit shows the new site instead of DNN's installation wizard. Everything that
+//! can be checked is checked before anything is created; a failure or a cancel undoes what was made, except a DNN
+//! install that started and failed - that is kept to look into.
 //!
 //! What it acts on - GitHub, the package, SQL Server, web.config, DNN's installer - is [`SetupSystem`], implemented in
 //! `dnnm-wiring`; IIS is [`IisManager`].

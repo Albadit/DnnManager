@@ -1,8 +1,7 @@
-//! Ports `Presentation/Services/SecretClipboard.cs`: a password on the clipboard, for the moment it is pasted - kept out
-//! of Windows' clipboard history (Win+V) and its cloud clipboard, which would sync it to the user's other devices and
-//! Microsoft account, and marked for clipboard managers to leave alone. Taken off the clipboard again after
-//! [`CLEAR_AFTER`], or when DNN Manager quits before that ([`clear_if_still_ours`]) - unless something else has been
-//! copied since.
+//! A password on the clipboard, for the moment it is pasted - kept out of Windows' clipboard history (Win+V) and its
+//! cloud clipboard, which would sync it to the user's other devices and Microsoft account, and marked for clipboard
+//! managers to leave alone. Taken off the clipboard again after [`CLEAR_AFTER`], or when DNN Manager quits before that
+//! ([`clear_if_still_ours`]) - unless something else has been copied since.
 //!
 //! Deviation: WPF's `DispatcherTimer` becomes a thread that sleeps [`CLEAR_AFTER`]; the clipboard is opened with a
 //! message-only window of this crate's own, since there is no WPF window to own it.

@@ -1,4 +1,4 @@
-//! What the pre-upgrade analyser reads about a site (`src/DnnManager.Application/Upgrades/DnnSiteFacts.cs`).
+//! What the pre-upgrade analyser reads about a site.
 
 use std::fmt;
 

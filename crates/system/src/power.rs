@@ -1,6 +1,6 @@
-//! Task Manager's "Efficiency mode" for this process (`Processes/PowerThrottling.cs`): EcoQoS and the Idle priority
-//! class - both, as Task Manager sets them, so it shows the process with its leaf. Both make CPU-bound work slower, so
-//! they are only for while nobody waits for the app.
+//! Task Manager's "Efficiency mode" for this process: EcoQoS and the Idle priority class - both, as Task Manager sets
+//! them, so it shows the process with its leaf. Both make CPU-bound work slower, so they are only for while nobody
+//! waits for the app.
 
 use std::ffi::c_void;
 use std::sync::Mutex;

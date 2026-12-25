@@ -1,5 +1,5 @@
-//! Copying, zipping and unzipping a site's files (`Files/ProjectFileCopier.cs`): never through a link or junction,
-//! never outside the target, a zip written beside its place and moved in, progress at most four times a second.
+//! Copying, zipping and unzipping a site's files: never through a link or junction, never outside the target, a zip
+//! written beside its place and moved in, progress at most four times a second.
 //!
 //! Deviation: the C# `IProgressReporter.Progress` (the status line) has no counterpart on the port's `Reporter`, so
 //! the progress lines go to a `progress` callback of their own.

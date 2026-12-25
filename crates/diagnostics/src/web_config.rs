@@ -1,10 +1,10 @@
-//! What a site's web.config says that a developer looks for (`WebConfigInspector.cs`, and the HTTPS redirect rules
-//! of `WebConfigService.ReadFacts`) - never a password or a key, only whether one is set. A value that is None wasn't
-//! in the file: ASP.NET, IIS or DNN then use their default (the `DEFAULT_*` constants).
+//! What a site's web.config says that a developer looks for, the HTTPS redirect rules among it - never a password or a
+//! key, only whether one is set. A value that is None wasn't in the file: ASP.NET, IIS or DNN then use their default
+//! (the `DEFAULT_*` constants).
 
 use std::path::{Path, PathBuf};
 
-use dnnm_infrastructure::web_config::load_site_xml;
+use dnnm_infrastructure::web_config::{load_site_xml, split_pairs};
 use roxmltree::Node;
 
 use crate::format::LocalDateTime;
@@ -329,45 +329,6 @@ fn inspect_document(
     inspection
 }
 
-/// `key=value;key='va;lue'` → pairs; None for a string that doesn't parse (an unclosed quote).
-fn split_pairs(text: &str) -> Option<Vec<(String, String)>> {
-    let mut pairs = Vec::new();
-    let mut chars = text.chars().peekable();
-    loop {
-        while chars.peek().is_some_and(|c| *c == ';' || c.is_whitespace()) {
-            chars.next();
-        }
-        if chars.peek().is_none() {
-            return Some(pairs);
-        }
-        let key: String = chars.by_ref().take_while(|c| *c != '=').collect();
-        while chars.peek().is_some_and(|c| c.is_whitespace()) {
-            chars.next();
-        }
-        let mut value = String::new();
-        if let Some(quote @ ('\'' | '"')) = chars.peek().copied() {
-            chars.next();
-            loop {
-                match chars.next() {
-                    Some(c) if c == quote && chars.peek() == Some(&quote) => {
-                        chars.next();
-                        value.push(c);
-                    }
-                    Some(c) if c == quote => break,
-                    Some(c) => value.push(c),
-                    None => return None,
-                }
-            }
-            while chars.peek().is_some_and(|c| *c != ';') {
-                chars.next();
-            }
-        } else {
-            value = chars.by_ref().take_while(|c| *c != ';').collect::<String>().trim_end().to_string();
-        }
-        pairs.push((key.trim().to_ascii_lowercase(), value));
-    }
-}
-
 fn parse_bool(value: &str) -> Option<bool> {
     match value.trim().to_ascii_lowercase().as_str() {
         "true" | "yes" => Some(true),
@@ -382,7 +343,7 @@ fn with_connection(inspection: &mut WebConfigInspection, text: &str) {
     let mut integrated = false;
     let mut user = None;
     for (key, value) in pairs {
-        match key.as_str() {
+        match key.to_ascii_lowercase().as_str() {
             "data source" | "server" | "address" | "addr" | "network address" => inspection.sql_server = Some(value),
             "initial catalog" | "database" => inspection.sql_database = Some(value),
             "integrated security" | "trusted_connection" => {

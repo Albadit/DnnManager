@@ -39,8 +39,7 @@ pub mod sids {
     pub const ADMINISTRATORS: &str = "S-1-5-32-544";
     pub const USERS: &str = "S-1-5-32-545";
     pub const IIS_IUSRS: &str = "S-1-5-32-568";
-    /// NT SERVICE\TrustedInstaller, owner of Windows' own files and of Program Files: the same on every Windows.
-    pub const TRUSTED_INSTALLER: &str = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+    pub use dnnm_infrastructure::trust::TRUSTED_INSTALLER;
     /// An app pool's identity (IIS AppPool\name) starts so.
     pub const APP_POOL_PREFIX: &str = "S-1-5-82-";
 }

@@ -1,7 +1,6 @@
-//! Change connection (`UseCases/EditProjectUseCases.cs`, `ChangeDatabaseConnectionUseCase`): points web.config's
-//! SiteSqlServer at another database, server or sign-in. Nothing in the databases is moved - the new one should
-//! already hold the site. With Windows authentication the site's app pool gets a login, with a LocalDB file its user
-//! profile is loaded. Restarts the site.
+//! Change connection: points web.config's SiteSqlServer at another database, server or sign-in. Nothing in the
+//! databases is moved - the new one should already hold the site. With Windows authentication the site's app pool gets
+//! a login, with a LocalDB file its user profile is loaded. Restarts the site.
 
 use std::path::{Path, PathBuf};
 

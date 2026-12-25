@@ -1,9 +1,9 @@
-//! Edit host names (`Controls/BindingsDialog.xaml(.cs)`): the host names and ports a site answers on over http, one
-//! row each. Every row remembers the binding it started as, so DNN's portal alias of a changed host name can be renamed
-//! rather than a new one added; https and other bindings are only listed. A host name typed in the row under them is
-//! saved at once with **Add** (or Enter there) - the binding, DNN's alias and the hosts file - with whatever else was
-//! changed; the other changes are saved with Save. Emits `DialogEvent::Done(EditBindingsRequest)`; the app runs
-//! `dnnm_wiring::edit_bindings::edit_bindings` with it.
+//! Edit host names: the host names and ports a site answers on over http, one row each. Every row remembers the binding
+//! it started as, so DNN's portal alias of a changed host name can be renamed rather than a new one added; https and
+//! other bindings are only listed. A host name typed in the row under them is saved at once with **Add** (or Enter
+//! there) - the binding, DNN's alias and the hosts file - with whatever else was changed; the other changes are saved
+//! with Save. Emits `DialogEvent::Done(EditBindingsRequest)`; the app runs `dnnm_wiring::edit_bindings::edit_bindings`
+//! with it.
 //!
 //! The app gives it the site's bindings split by `dnnm_application::use_cases::edit_bindings::split_bindings`. As the
 //! C#, only this site's own bindings are checked for doubles - IIS refuses a binding another site has.

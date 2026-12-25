@@ -17,6 +17,10 @@ pub mod startup {
         None
     }
 
+    pub fn remove_if_unsafe() -> Option<String> {
+        None
+    }
+
     pub fn refusal(_exe_path: &Path) -> Option<String> {
         Some(super::only_on_windows("Starting DNN Manager at sign-in"))
     }
@@ -65,13 +69,6 @@ pub mod trusted {
 
     pub fn is_elevated() -> bool {
         false
-    }
-
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum Trust {
-        AdminOnly,
-        OthersCanChange,
-        Unknown,
     }
 
     /// A program DNN Manager may start: its path, or None and why.

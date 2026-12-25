@@ -1,4 +1,4 @@
-# The C# code of this repository wraps at about 120 columns; the Rust code does too.
+# This repository wraps at 120 columns, in code and in comments.
 max_width = 120
 use_small_heuristics = "Max"
 newline_style = "Windows"

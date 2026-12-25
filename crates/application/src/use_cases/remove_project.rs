@@ -1,8 +1,8 @@
-//! `RemoveProjectUseCase.cs`: removes one or several projects - each with its IIS site and app pool, the pool's user
-//! profile, its database (only when it is on this PC, is the project's own and no other site uses it), its keep-warm
-//! and project records and, for a project of the projects folder, its folder; its backups only when asked. One
-//! question for everything first. None of it can be taken back: each step is noted as such (`CannotUndo`). The
-//! database is dropped first: one that can't be (its SQL Server unreachable) keeps the whole project.
+//! Removes one or several projects - each with its IIS site and app pool, the pool's user profile, its database (only
+//! when it is on this PC, is the project's own and no other site uses it), its keep-warm and project records and, for a
+//! project of the projects folder, its folder; its backups only when asked. One question for everything first. None of
+//! it can be taken back: each step is noted as such (`CannotUndo`). The database is dropped first: one that can't be
+//! (its SQL Server unreachable) keeps the whole project.
 //!
 //! What the C# reads through `LocalSqlContainer.DatabaseOf`, `DeveloperDb.FromWebConfig`, `SiteDatabases` and
 //! `SqlServerAddress.IsOnThisMachine`, and drops with `ISqlServerService` / `IDatabaseProvisioner`, is

@@ -1,6 +1,6 @@
-//! Windows' redirection trust for this process (`Files/RedirectionTrust.cs`): a junction that a program without
-//! administrator rights made is no longer followed by DNN Manager. Opening a path through one fails with "untrusted
-//! mount point"; a junction an administrator made still works. Other programs, IIS among them, aren't affected.
+//! Windows' redirection trust for this process: a junction that a program without administrator rights made is no
+//! longer followed by DNN Manager. Opening a path through one fails with "untrusted mount point"; a junction an
+//! administrator made still works. Other programs, IIS among them, aren't affected.
 
 use std::ffi::c_void;
 

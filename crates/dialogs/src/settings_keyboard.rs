@@ -1,5 +1,4 @@
-//! Settings → Keyboard shortcuts' model (`Pages/SettingsPage.Keyboard.cs`, `Services/Shortcut.cs` and the shortcut
-//! part of `Services/AppCommands.cs`): a shortcut written as VS Code writes it (`Ctrl+Shift+P`), its rules, the rows
+//! Settings → Keyboard shortcuts' model: a shortcut written as VS Code writes it (`Ctrl+Shift+P`), its rules, the rows
 //! with their conflicts and warnings, and the changes - kept as the `keyboard.shortcuts` rows (only what differs from
 //! the defaults; "" takes a command's shortcuts away). A command may have several shortcuts: written one after the
 //! other, ", " between them (`Ctrl+J, Ctrl+Shift+J` - "Ctrl+," stays one, the comma key).

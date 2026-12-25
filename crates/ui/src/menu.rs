@@ -1,5 +1,5 @@
-//! A context menu (`Themes/Controls/MenuStyles.xaml`): items with their state, bold for the default one, separators,
-//! and submenus that open beside their item under the mouse. Placed where the mouse was, in window coordinates.
+//! A context menu: items with their state, bold for the default one, separators, and submenus that open beside their
+//! item under the mouse. Placed where the mouse was, in window coordinates.
 //!
 //! From the keyboard: the menu takes the focus as it opens (its first item while the keyboard is in use), Down / Up
 //! and Tab / Shift+Tab go from item to item - a submenu's items follow its entry -, Enter or Space runs one or opens

@@ -1,4 +1,4 @@
-//! The records of `src/DnnManager.Domain/Models.cs`.
+//! The records DNN Manager works with.
 
 use std::path::PathBuf;
 

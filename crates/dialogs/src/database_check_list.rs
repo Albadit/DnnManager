@@ -1,7 +1,6 @@
-//! What Test connection found (`Controls/DatabaseCheckList.xaml(.cs)`): "Testing the connection…" while it runs, then
-//! each check on a line - a mark (passed, a warning, or failed) and "Name: detail", the name semibold. A function of
-//! its state rather than a view, so Change connection, Settings → Database server and New project's Database card
-//! draw it alike from what they hold.
+//! What Test connection found: "Testing the connection…" while it runs, then each check on a line - a mark (passed, a
+//! warning, or failed) and "Name: detail", the name semibold. A function of its state rather than a view, so Change
+//! connection, Settings → Database server and New project's Database card draw it alike from what they hold.
 
 use dnnm_ui::px;
 use dnnm_ui::{Icon, IconSize};
@@ -11,7 +10,7 @@ use dnnm_application::use_cases::database_connection::{CheckOutcome, DatabaseChe
 use dnnm_ui::theme::Theme;
 use dnnm_ui::{icons, line_icon};
 
-/// `GlyphCancel` of `Themes/Icons.xaml` - the failed check's mark.
+/// The failed check's mark.
 const CANCEL: Icon = Icon::Close;
 
 /// What the list shows (`ShowTesting` / `Show`).

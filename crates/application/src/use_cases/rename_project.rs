@@ -1,8 +1,7 @@
-//! `RenameProjectUseCase.cs` (and the `problem` check of `Pages/Projects/ProjectEdits.cs`): renames a project - its IIS
-//! site and app pool, its folder when it is the project's own in the projects folder, its records (how it was
-//! installed, keep warm) - and, when asked, its host name (with DNN's portal aliases) and its database. The site is
-//! stopped meanwhile and started again if it ran. A step that fails takes back the ones before it. Its backups stay
-//! under the old name: they are copies of the project as it was.
+//! Renames a project - its IIS site and app pool, its folder when it is the project's own in the projects folder, its
+//! records (how it was installed, keep warm) - and, when asked, its host name (with DNN's portal aliases) and its
+//! database. The site is stopped meanwhile and started again if it ran. A step that fails takes back the ones before
+//! it. Its backups stay under the old name: they are copies of the project as it was.
 //!
 //! Also how the use cases that edit a project act on its database ([`SiteDatabases`]) - shared with Edit host names.
 

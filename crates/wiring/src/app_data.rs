@@ -40,6 +40,12 @@ impl SignInTask for SystemSignIn {
     }
 }
 
+/// Removes the sign-in task when it starts a DNN Manager that programs without administrator rights can change: it would
+/// run with those rights, without asking. The reason to show, or None when there was nothing to remove.
+pub fn remove_unsafe_sign_in_task() -> Option<String> {
+    dnnm_system::startup::remove_if_unsafe()
+}
+
 /// The password store and the sign-in task of the stand-in IIS: in memory, so trying Settings changes neither.
 #[derive(Default)]
 pub struct StandInSystem {

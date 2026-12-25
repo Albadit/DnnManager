@@ -1,6 +1,6 @@
-//! The workspace kept between starts (`Services/WorkspaceStates.cs`): the window's place and size, the sidebar and
-//! panel, the page, and the Projects table's search, filter, sort, expanded rows and selection - rows of the
-//! `state` table in areas `window` and `workspace`, the same keys the WPF app writes, so both remember alike.
+//! The workspace kept between starts: the window's place and size, the sidebar and panel, the page, and the Projects
+//! table's search, filter, sort, expanded rows and selection - rows of the `state` table in areas `window` and
+//! `workspace`, the same keys the WPF app writes, so both remember alike.
 
 use dnnm_application::state::StateStore;
 

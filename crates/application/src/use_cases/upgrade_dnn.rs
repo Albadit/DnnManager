@@ -1,6 +1,5 @@
-//! `UpgradeDnnUseCase` (`src/DnnManager.Application/UseCases/UpgradeDnnUseCase.cs`): upgrades a project's DNN as DNN's
-//! suggested upgrade path says - one listed version at a time, never straight to the newest - checking it all the way
-//! (.docs/dnn-upgrades.md):
+//! `UpgradeDnnUseCase`: upgrades a project's DNN as DNN's suggested upgrade path says - one listed version at a time,
+//! never straight to the newest - checking it all the way (.docs/dnn-upgrades.md):
 //!
 //! 1. **Analyse** the site, its database, IIS and this PC and make the **plan**: the steps, each with its checks.
 //!    Anything blocking - nothing is changed.

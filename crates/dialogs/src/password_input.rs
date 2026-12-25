@@ -1,8 +1,8 @@
-//! A password field (`Controls/PasswordInput.xaml`): what is typed shows as dots - never the password itself. It takes
-//! typing (also through an IME), Backspace, select all (Ctrl+A, ⌘A on macOS) to replace it all, paste (Ctrl+V, ⌘V);
-//! deleting a word or to the start (Ctrl+Backspace, ⌥⌫, ⌘⌫) empties it, as its words can't be seen. It never copies
-//! or cuts. It uses the text field's own key bindings (`dnnm_ui::text_input`, context "TextInput"), so it needs
-//! nothing bound of its own. The cursor stays at the end - a password is typed again, not edited in the middle.
+//! A password field: what is typed shows as dots - never the password itself. It takes typing (also through an IME),
+//! Backspace, select all (Ctrl+A, ⌘A on macOS) to replace it all, paste (Ctrl+V, ⌘V); deleting a word or to the start
+//! (Ctrl+Backspace, ⌥⌫, ⌘⌫) empties it, as its words can't be seen. It never copies or cuts. It uses the text field's
+//! own key bindings (`dnnm_ui::text_input`, context "TextInput"), so it needs nothing bound of its own. The cursor
+//! stays at the end - a password is typed again, not edited in the middle.
 
 use dnnm_ui::px;
 use std::ops::Range;

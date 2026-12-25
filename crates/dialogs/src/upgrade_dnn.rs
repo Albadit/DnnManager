@@ -1,7 +1,6 @@
-//! Upgrade DNN (`Controls/UpgradeDnnDialog.xaml(.cs)`): asks which newer DNN a project is upgraded to - only releases
-//! above its DNN are offered, the latest release chosen - then shows the plan DNN's upgrade path makes of it: every
-//! step in between, each with what the analyser checked (Compatible, Warning, Blocking, Unknown). The upgrade starts
-//! only when nothing blocks.
+//! Upgrade DNN: asks which newer DNN a project is upgraded to - only releases above its DNN are offered, the latest
+//! release chosen - then shows the plan DNN's upgrade path makes of it: every step in between, each with what the
+//! analyser checked (Compatible, Warning, Blocking, Unknown). The upgrade starts only when nothing blocks.
 //!
 //! The versions and the plan come through the app (they read GitHub, the site, its database and this PC): the dialog
 //! runs them on the background executor. Emits `DialogEvent::Done(UpgradeChoice)`; the app then runs

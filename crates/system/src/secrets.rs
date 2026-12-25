@@ -11,7 +11,6 @@
 //!
 //! No function here prints or logs a secret; errors say what failed, never the value.
 
-use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
@@ -334,56 +333,6 @@ fn dpapi(data: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
 /// The settings row that is kept encrypted: the container's sa password.
 pub const SA_PASSWORD_KEY: &str = "sqlServer.saPassword";
 
-/// The settings' sa password couldn't be decrypted (`SettingsException`): the message, and what to do about it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SettingsSecretError {
-    pub message: String,
-    pub hints: Vec<String>,
-}
-
-/// `rows` as they are saved: the sa password encrypted (`SettingsStore.Rows`).
-pub fn protect_rows(rows: &mut BTreeMap<String, String>) -> Result<(), String> {
-    protect_rows_with(rows, protect)
-}
-
-fn protect_rows_with(
-    rows: &mut BTreeMap<String, String>,
-    protect: impl Fn(&str) -> Result<String, String>,
-) -> Result<(), String> {
-    if let Some(password) = rows.get_mut(SA_PASSWORD_KEY)
-        && !password.is_empty()
-        && !is_protected(password)
-    {
-        *password = protect(password)?;
-    }
-    Ok(())
-}
-
-/// `rows` as they were read, with the sa password decrypted (`SettingsStore.Parse`); `location` is the settings'
-/// file, for the message.
-pub fn unprotect_rows(rows: &mut BTreeMap<String, String>, location: &str) -> Result<(), SettingsSecretError> {
-    unprotect_rows_with(rows, location, unprotect)
-}
-
-fn unprotect_rows_with(
-    rows: &mut BTreeMap<String, String>,
-    location: &str,
-    unprotect: impl Fn(&str) -> Result<String, String>,
-) -> Result<(), SettingsSecretError> {
-    if let Some(password) = rows.get_mut(SA_PASSWORD_KEY)
-        && is_protected(password)
-    {
-        *password = unprotect(password).map_err(|_| SettingsSecretError {
-            message: format!("The settings in {location} have an SA password that can't be decrypted."),
-            hints: vec![format!(
-                "sqlServer.saPassword was encrypted by another user or on another computer, or its key is no longer in {}. Reset the settings, then enter the password again in Settings → Database server.",
-                store_name()
-            )],
-        })?;
-    }
-    Ok(())
-}
-
 /// Whether a saved value decrypts here - a reset keeps the sa password only then (`SettingsStore.Decrypts`).
 pub fn decrypts(value: &str) -> bool {
     unprotect(value).is_ok()
@@ -442,38 +391,6 @@ mod tests {
         assert_eq!(decode_key(&BASE64.encode(KEY_A)).unwrap(), KEY_A);
         assert!(decode_key("AAAA").is_err());
         assert!(decode_key("not base64!").is_err());
-    }
-
-    #[test]
-    fn only_the_sa_password_row_is_encrypted_and_decrypted() {
-        let seal_a = |p: &str| seal(&KEY_A, p);
-        let open_a = |v: &str| open(&KEY_A, v.strip_prefix("aesgcm:").unwrap_or(v));
-        let mut rows = BTreeMap::from([
-            (SA_PASSWORD_KEY.to_string(), "secret".to_string()),
-            ("appearance.theme".to_string(), "dark".to_string()),
-        ]);
-        protect_rows_with(&mut rows, seal_a).unwrap();
-        assert!(rows[SA_PASSWORD_KEY].starts_with("aesgcm:"));
-        assert_eq!(rows["appearance.theme"], "dark");
-        let saved = rows[SA_PASSWORD_KEY].clone();
-        protect_rows_with(&mut rows, seal_a).unwrap();
-        assert_eq!(rows[SA_PASSWORD_KEY], saved, "not encrypted twice");
-        unprotect_rows_with(&mut rows, "db", open_a).unwrap();
-        assert_eq!(rows[SA_PASSWORD_KEY], "secret");
-        // An empty password stays empty: nothing to keep.
-        let mut empty = BTreeMap::from([(SA_PASSWORD_KEY.to_string(), String::new())]);
-        protect_rows_with(&mut empty, |_| Err("not called".into())).unwrap();
-        assert_eq!(empty[SA_PASSWORD_KEY], "");
-    }
-
-    #[test]
-    fn an_sa_password_that_doesnt_decrypt_is_the_settings_error() {
-        let mut rows = BTreeMap::from([(SA_PASSWORD_KEY.to_string(), "aesgcm:AAAA".to_string())]);
-        let error = unprotect_rows_with(&mut rows, r"C:\x\dnnmanager.db", |_| Err("no".into())).unwrap_err();
-        assert_eq!(error.message, r"The settings in C:\x\dnnmanager.db have an SA password that can't be decrypted.");
-        assert!(
-            error.hints[0].starts_with("sqlServer.saPassword was encrypted by another user or on another computer")
-        );
     }
 
     /// A value the Windows app saved with DPAPI still decrypts.

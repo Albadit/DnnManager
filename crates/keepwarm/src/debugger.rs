@@ -1,5 +1,5 @@
-//! Whether a debugger is attached to a site's worker process - the debugger part of `KeepWarmRequester.cs`. A request
-//! would stop at its breakpoints, in the middle of someone's debugging session.
+//! Whether a debugger is attached to a site's worker process. A request would stop at its breakpoints, in the middle of
+//! someone's debugging session.
 
 #[cfg(windows)]
 pub(crate) use imp::attached;

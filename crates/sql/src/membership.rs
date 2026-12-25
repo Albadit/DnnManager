@@ -1,7 +1,7 @@
 //! Passwords as ASP.NET's `SqlMembershipProvider` - DNN's membership provider - stores them with
-//! `passwordFormat="Hashed"` (`Dnn/MembershipPasswords.cs`): the hash of the salt followed by the password's UTF-16
-//! bytes, or for a keyed (HMAC) algorithm the hash of the password with the salt as the key, both Base64. DNN 9 and 10
-//! ship with SHA256; older sites often still have SHA1.
+//! `passwordFormat="Hashed"`: the hash of the salt followed by the password's UTF-16 bytes, or for a keyed (HMAC)
+//! algorithm the hash of the password with the salt as the key, both Base64. DNN 9 and 10 ship with SHA256; older sites
+//! often still have SHA1.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;

@@ -1,8 +1,8 @@
 //! `%ProgramData%\DnnManager\temp` - DNN Manager's own temporary folder, which only Administrators and SYSTEM may
-//! change (`Files/PrivateTemp.cs`). DNN Manager runs elevated; what it writes and later reads back or runs (an update, a
-//! database export, a task definition) must not be somewhere every program of the signed-in user can swap it - %TEMP%
-//! is such a place. A folder of that name that someone else made first, or that is a link elsewhere, isn't used: a new
-//! one is made beside it. Not elevated (the tests), there is no such boundary to keep, and the user's %TEMP% is used.
+//! change. DNN Manager runs elevated; what it writes and later reads back or runs (an update, a database export, a task
+//! definition) must not be somewhere every program of the signed-in user can swap it - %TEMP% is such a place. A folder
+//! of that name that someone else made first, or that is a link elsewhere, isn't used: a new one is made beside it. Not
+//! elevated (the tests), there is no such boundary to keep, and the user's %TEMP% is used.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -19,45 +19,16 @@ pub const KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 // A failure (the folder couldn't be made just now) isn't kept for the rest of the session - the next use tries again.
 static TEMP: Mutex<Option<PathBuf>> = Mutex::new(None);
-static TOOLS: Mutex<Option<PathBuf>> = Mutex::new(None);
-static DOCKER: Mutex<Option<PathBuf>> = Mutex::new(None);
-
-fn cached(cell: &Mutex<Option<PathBuf>>, make: impl FnOnce() -> std::io::Result<PathBuf>) -> std::io::Result<PathBuf> {
-    let mut guard = cell.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(path) = &*guard {
-        return Ok(path.clone());
-    }
-    let path = make()?;
-    *guard = Some(path.clone());
-    Ok(path)
-}
 
 /// The folder, made (or checked) on first use.
 pub fn path() -> std::io::Result<PathBuf> {
-    cached(&TEMP, create)
-}
-
-/// Where DNN Manager installs the programs it runs as Administrator: only administrators can change them there.
-pub fn tools_path() -> std::io::Result<PathBuf> {
-    cached(&TOOLS, || beside_temp("tools", "DnnManager-tools"))
-}
-
-/// docker's configuration folder (`DOCKER_CONFIG`) for the docker DNN Manager runs as Administrator: its own, which only
-/// administrators can change - not the user's `.docker`.
-pub fn docker_config_path() -> std::io::Result<PathBuf> {
-    cached(&DOCKER, || beside_temp("docker", "DnnManager-docker"))
-}
-
-// Beside the temporary folder, in the same folder only administrators can change - what was made there is theirs.
-fn beside_temp(name: &str, unelevated: &str) -> std::io::Result<PathBuf> {
-    let temp = path()?;
-    let parent = temp.parent().map(Path::to_path_buf).unwrap_or(temp);
-    if !is_elevated() {
-        let folder = parent.join(unelevated);
-        std::fs::create_dir_all(&folder)?;
-        return Ok(folder);
+    let mut made = TEMP.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(path) = &*made {
+        return Ok(path.clone());
     }
-    secure_or_beside(&parent, name)
+    let path = create()?;
+    *made = Some(path.clone());
+    Ok(path)
 }
 
 fn create() -> std::io::Result<PathBuf> {

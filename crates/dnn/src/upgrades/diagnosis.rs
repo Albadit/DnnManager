@@ -1,5 +1,4 @@
-//! Why an upgrade step most likely failed, and what to do about it
-//! (`src/DnnManager.Application/Upgrades/DnnUpgradeDiagnosis.cs`).
+//! Why an upgrade step most likely failed, and what to do about it.
 
 /// What most likely made an upgrade step fail, and what to do about it.
 #[derive(Debug, Clone, PartialEq, Eq)]

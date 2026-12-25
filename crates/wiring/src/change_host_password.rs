@@ -16,13 +16,9 @@ use dnnm_sql::sql_text::dnn_tables;
 use crate::Services;
 use crate::change_database_connection::{database_from, database_of, to_sql};
 
-/// The button on Details → DNN → Host accounts, and its tooltip (`ProjectView.xaml`).
+/// The button on Details → DNN → Host accounts, and its tooltip.
 pub const CHANGE_HOST_PASSWORD_BUTTON: &str = "Change host password…";
 pub const CHANGE_HOST_PASSWORD_TOOLTIP: &str = "Change host password";
-/// The hint under the button: when it can be used, and when not (`ProjectView.ShowHosts`).
-pub const HOST_PASSWORD_HINT: &str = "Sets a new password the way DNN stores it and restarts the site. The current password is never shown - DNN keeps only a hash of it.";
-pub const HOST_PASSWORD_HINT_NOT_YET: &str =
-    "Once DNN is installed and its web.config names its database, the host password can be changed here.";
 
 /// The operation's title (`ProjectView.ChangePassword_Click`).
 pub fn change_host_password_title(site: &str) -> String {

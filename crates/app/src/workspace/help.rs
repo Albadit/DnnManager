@@ -1,6 +1,5 @@
-//! Help (`MainWindow.Help.cs`): the title bar's ? menu, this page's help (F1), the getting started guide, the tour,
-//! What's new and the user guide on GitHub - and, at the start, What's new after a newer version and the guide on the
-//! very first start.
+//! Help: the title bar's ? menu, this page's help (F1), the getting started guide, the tour, What's new and the user
+//! guide on GitHub - and, at the start, What's new after a newer version and the guide on the very first start.
 
 use dnnm_application::state::StateStore;
 use gpui::{AppContext, Context, Entity, EventEmitter, Pixels, Point, Render, Subscription, Window};

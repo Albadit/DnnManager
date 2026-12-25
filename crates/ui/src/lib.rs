@@ -1,5 +1,5 @@
-//! DNN Manager's theme (`theme`) and controls, styled as `Themes/Controls/*.xaml` styles them: buttons, icon buttons, link buttons, the
-//! toggle switch, the table check box, icons and tooltips. Each takes its sizes and colours from the theme.
+//! DNN Manager's theme (`theme`) and controls: buttons, icon buttons, link buttons, the toggle switch, the table
+//! check box, icons and tooltips. Each takes its sizes and colours from the theme.
 
 pub mod dialog;
 pub mod file_icons;
@@ -311,16 +311,6 @@ pub fn find_colors(cx: &App) -> (Hsla, Hsla) {
     (c.log_warn.opacity(0.30), c.log_warn.opacity(0.75))
 }
 
-/// A line of text with its find matches highlighted.
-pub fn marked_text(text: impl Into<SharedString>, marks: &LineMarks, cx: &App) -> gpui::StyledText {
-    let (other, current) = find_colors(cx);
-    let highlights = marks.iter().map(|(range, is_current)| {
-        let background_color = Some(if *is_current { current } else { other });
-        (range.clone(), gpui::HighlightStyle { background_color, ..Default::default() })
-    });
-    gpui::StyledText::new(text.into()).with_highlights(highlights.collect::<Vec<_>>())
-}
-
 /// An icon in front of text that may wrap (an error, a check's result, a toast): one line of that text high, so the
 /// icon centres on the first line whatever the font size. Use it in an `items_start` row, `LABEL_GAP` from the text.
 pub fn line_icon(glyph: Icon, size: IconSize, color: Hsla, cx: &App) -> Div {
@@ -501,12 +491,6 @@ thread_local! {
     static THUMB_DRAG: std::cell::RefCell<Option<ThumbDrag>> = const { std::cell::RefCell::new(None) };
 }
 
-/// `list` - an element that scrolls up and down (`overflow_y_scroll`) - tracked by `handle`, with a [`scrollbar`] over
-/// its right edge.
-pub fn with_scrollbar(list: Stateful<Div>, handle: &gpui::ScrollHandle, cx: &App) -> Div {
-    div().relative().child(list.track_scroll(handle)).child(scrollbar(handle, cx))
-}
-
 /// `text` on one line, cut short with "…" where its box ends (give it `flex_1()` to take what room its row leaves).
 /// Not `truncate()`: GPUI 0.2.2 keeps the first size it measures for text that doesn't wrap, and in a shrinking flex item
 /// that first measure is at full width - so the text was clipped, not shortened. Text that may wrap is measured again
@@ -550,10 +534,10 @@ pub enum ButtonKind {
     Danger,
 }
 
-/// A text button (`ButtonStyles.xaml`): 30 px high whatever it holds - text, an icon, both - 14 px in from its sides,
-/// radius 4. A height, not padding round the text: a line of text is 21 px (GPUI's 1.618 x 13), so text and padding made
-/// 35 while an icon-only button stayed at the 30 minimum, and the two stood unevenly side by side. Reachable with Tab
-/// and pressed with Enter or Space while enabled ([`focus::focusable`]).
+/// A text button: 30 px high whatever it holds - text, an icon, both - 14 px in from its sides, radius 4. A height, not
+/// padding round the text: a line of text is 21 px (GPUI's 1.618 x 13), so text and padding made 35 while an icon-only
+/// button stayed at the 30 minimum, and the two stood unevenly side by side. Reachable with Tab and pressed with Enter
+/// or Space while enabled ([`focus::focusable`]).
 pub fn button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,

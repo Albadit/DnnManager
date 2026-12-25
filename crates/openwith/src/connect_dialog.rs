@@ -1,5 +1,4 @@
-//! Ports `Presentation/Services/SsmsConnectDialog.cs`: signs SQL Server Management Studio 21+ in to a database by
-//! completing its Connect dialog through UI Automation.
+//! Signs SQL Server Management Studio 21+ in to a database by completing its Connect dialog through UI Automation.
 //!
 //! SSMS takes server, database and login on its command line but never a password - and with any of those switches it
 //! connects straight away, fails without the password and shows an error first. Started with no connection switches it

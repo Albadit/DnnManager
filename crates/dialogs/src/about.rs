@@ -1,5 +1,5 @@
-//! Settings → About for the GPUI build (`Pages/AboutInfo.cs`, `Diagnostics/MachineInfo.cs`): which DNN Manager this
-//! is, what it runs on and what it works with (`dnnm_wiring::machine` reads Windows, IIS and the .NET Framework).
+//! Settings → About for the GPUI build: which DNN Manager this is, what it runs on and what it works with
+//! (`dnnm_wiring::machine` reads Windows, IIS and the .NET Framework).
 //!
 //! Deviations: the build has no commit or build date stamped in yet, so "Build" and "Built" aren't shown; ".NET" is
 //! the UI toolkit and language this build is made with; the libraries are the Rust ones that do the work of

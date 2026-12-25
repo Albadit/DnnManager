@@ -1,6 +1,6 @@
-//! How every connection is made (`Sql/ConnectionStrings.cs`): the settings of DNN Manager's own connections - the one
-//! place the encryption is decided - and the `SiteSqlServer` connection string DNN reads from web.config, written as
-//! SqlConnectionStringBuilder writes it so a password with `;`, `=` or quotes in it can't break it.
+//! How every connection is made: the settings of DNN Manager's own connections - the one place the encryption is
+//! decided - and the `SiteSqlServer` connection string DNN reads from web.config, written as SqlConnectionStringBuilder
+//! writes it so a password with `;`, `=` or quotes in it can't break it.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -202,13 +202,14 @@ pub fn explained(message: &str) -> String {
     }
 }
 
-/// `key=value;…` as DbConnectionStringBuilder writes it: a value with `"`, `'`, `=`, `;`, white space or a control
-/// character in it quoted - in `'…'` when it has a `"` but no `'`, otherwise in `"…"` with `"` doubled.
+/// `key=value;…`, each value [`quote`]d.
 fn join(pairs: &[(&str, String)]) -> String {
     pairs.iter().map(|(key, value)| format!("{key}={}", quote(value))).collect::<Vec<_>>().join(";")
 }
 
-fn quote(value: &str) -> String {
+/// A value as DbConnectionStringBuilder writes it: one with `"`, `'`, `=`, `;`, white space or a control character in
+/// it quoted - in `'…'` when it has a `"` but no `'`, otherwise in `"…"` with `"` doubled.
+pub fn quote(value: &str) -> String {
     let plain = value.chars().all(|c| !matches!(c, '"' | '\'' | '=' | ';') && !c.is_whitespace() && !c.is_control());
     if plain {
         value.to_string()

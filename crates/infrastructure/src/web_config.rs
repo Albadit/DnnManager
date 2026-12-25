@@ -87,8 +87,9 @@ pub fn parse_connection_string(text: &str) -> Option<DatabaseConnection> {
     })
 }
 
-/// `key=value;key='va;lue';key="x"` → pairs; None for a string that doesn't parse (an unclosed quote).
-fn split_pairs(text: &str) -> Option<Vec<(String, String)>> {
+/// `key=value;key='va;lue';key="x"` → pairs, the keys as written; None for a string that doesn't parse (an unclosed
+/// quote).
+pub fn split_pairs(text: &str) -> Option<Vec<(String, String)>> {
     let mut pairs = Vec::new();
     let mut chars = text.chars().peekable();
     loop {
@@ -250,6 +251,22 @@ fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn splits_a_connection_string_into_its_pairs() {
+        let pairs =
+            |text: &str| split_pairs(text).map(|p| p.into_iter().map(|(k, v)| format!("{k}|{v}")).collect::<Vec<_>>());
+        let some = |expected: &[&str]| Some(expected.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+
+        assert_eq!(pairs("Server=a;Database=b"), some(&["Server|a", "Database|b"]));
+        // Keys stay as written; empty parts between semicolons are nothing.
+        assert_eq!(pairs(" ;; User ID = sa ;;"), some(&["User ID|sa"]));
+        // Quotes hold a semicolon, an equals sign and the other quote; a doubled quote is the quote itself.
+        assert_eq!(pairs(r#"pwd='a;b="c"''d';x=1"#), some(&[r#"pwd|a;b="c"'d"#, "x|1"]));
+        assert_eq!(pairs(r#"pwd="a""b";x=1"#), some(&[r#"pwd|a"b"#, "x|1"]));
+        assert_eq!(pairs(""), some(&[]));
+        assert_eq!(pairs("pwd='never closed;x=1"), None);
+    }
 
     #[test]
     fn parses_sql_login_connections() {

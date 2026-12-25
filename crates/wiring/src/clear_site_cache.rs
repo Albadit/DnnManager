@@ -1,5 +1,5 @@
-//! Clear website cache (`ClearSiteCacheUseCase`) joined to IIS and `SafePath` (dnnm-system's `safe_path`); and the
-//! WPF texts the app shows around it (`ProjectMenu.AddSiteTools`, `ServerStore.ClearCacheAsync`, `Onboarding.cs`).
+//! Clear website cache (`ClearSiteCacheUseCase`) joined to IIS and `SafePath` (dnnm-system's `safe_path`); and the WPF
+//! texts the app shows around it.
 
 use std::path::{Path, PathBuf};
 
@@ -17,9 +17,6 @@ pub const CLEAR_CACHE_TOOLTIP_DNN: &str =
     "Deletes DNN's cached files and bundled CSS / JavaScript, then recycles the app pool.";
 /// …and for any other site.
 pub const CLEAR_CACHE_TOOLTIP_OTHER: &str = "Recycles the app pool, which empties what the site keeps in memory.";
-/// The guide's (Onboarding) entry.
-pub const CLEAR_CACHE_GUIDE_TITLE: &str = "Clear website cache…";
-pub const CLEAR_CACHE_GUIDE_TEXT: &str = "Deletes the website's temporary files and restarts it. Helps when pages show old content. The next page loads a little slower.";
 /// What the row says once the operation has started (after the question was answered yes).
 pub const CLEARING_CACHE: &str = "Clearing cache…";
 

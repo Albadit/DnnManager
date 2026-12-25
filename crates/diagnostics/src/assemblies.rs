@@ -1,7 +1,7 @@
-//! The site's assemblies (`AssemblyInspector.cs`): every DLL under bin, the folders web.config's probing path adds
-//! and the files its codeBase entries point at - read without loading them ([`crate::metadata`]): versions,
-//! duplicates, binding redirects that don't match what is there, codeBase files that aren't there, and references to
-//! assemblies at a version the site doesn't have, or that are nowhere (the site, the GAC, the .NET Framework).
+//! The site's assemblies: every DLL under bin, the folders web.config's probing path adds and the files its codeBase
+//! entries point at - read without loading them ([`crate::metadata`]): versions, duplicates, binding redirects that
+//! don't match what is there, codeBase files that aren't there, and references to assemblies at a version the site
+//! doesn't have, or that are nowhere (the site, the GAC, the .NET Framework).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

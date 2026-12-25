@@ -1,6 +1,6 @@
-//! A project's Details (`Pages/Projects/ProjectView.xaml`): over the Projects table, its name, state and address,
-//! Start / Stop / Restart / Open site / Open folder, and the tabs General, IIS, DNN, Database and Advanced - each a
-//! list of sections (`InspectorPanel`) from `dnnm_wiring::details`, read off the UI thread.
+//! A project's Details: over the Projects table, its name, state and address, Start / Stop / Restart / Open site / Open
+//! folder, and the tabs General, IIS, DNN, Database and Advanced - each a list of sections (`InspectorPanel`) from
+//! `dnnm_wiring::details`, read off the UI thread.
 
 use dnnm_ui::Icon;
 use dnnm_ui::px;
@@ -454,8 +454,8 @@ impl Render for ProjectView {
             );
         }
 
-        // Each tab's edits (`ProjectView.xaml`): General Rename…; IIS Edit host names…, Edit app pool…; DNN Upgrade DNN…,
-        // Change host password…; Database Change connection….
+        // Each tab's edits: General Rename…; IIS Edit host names…, Edit app pool…; DNN Upgrade DNN…, Change host
+        // password…; Database Change connection….
         use crate::workspace::ProjectAction as A;
         let edits: &[A] = match self.tab {
             TabKind::General => &[A::Rename],

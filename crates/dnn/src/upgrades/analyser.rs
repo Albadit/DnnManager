@@ -1,7 +1,6 @@
-//! The pre-upgrade analyser's rules (`src/DnnManager.Application/Upgrades/DnnUpgradeAnalyser.cs`): what was read about a
-//! site against DNN's upgrade path - every step's requirements, what it removes, and what the site holds that it may
-//! break. Each finding is Compatible, Warning, Blocking or Unknown; a blocking one keeps the upgrade from starting.
-//! Pure: the facts are read elsewhere.
+//! The pre-upgrade analyser's rules: what was read about a site against DNN's upgrade path - every step's requirements,
+//! what it removes, and what the site holds that it may break. Each finding is Compatible, Warning, Blocking or
+//! Unknown; a blocking one keeps the upgrade from starting. Pure: the facts are read elsewhere.
 
 use std::fmt;
 

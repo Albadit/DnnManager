@@ -1,9 +1,8 @@
-//! New project (`src/DnnManager.Presentation/Pages/SetupPage.xaml(.cs)`): a new project folder from a DNN download
-//! or an imported site .zip. A name whose folder already exists is refused - its files are never set up over. A DNN
-//! download gets its IIS website (host name, port), its database (named like the project, filled in from Settings →
-//! Database server and changeable here for this project only - asked about as it is typed) and, with automatic
-//! setup, DNN installed with the account and website given here. **Create project** waits until everything is right, and
-//! says next to it what is still needed.
+//! New project: a new project folder from a DNN download or an imported site .zip. A name whose folder already exists
+//! is refused - its files are never set up over. A DNN download gets its IIS website (host name, port), its database
+//! (named like the project, filled in from Settings → Database server and changeable here for this project only - asked
+//! about as it is typed) and, with automatic setup, DNN installed with the account and website given here. **Create
+//! project** waits until everything is right, and says next to it what is still needed.
 //!
 //! The page doesn't run anything itself: it emits [`SetupPageEvent::CreateProject`] or
 //! [`SetupPageEvent::ImportProject`] for the app to run as an operation, and the app calls [`SetupPage::created`] when
@@ -37,6 +36,7 @@ use dnnm_ui::theme::Theme;
 use dnnm_ui::{self as ui, ButtonKind, Pad, Tip as _};
 
 use crate::host_password::{PasswordField, PasswordFieldChanged};
+use crate::setting_rules::language_name;
 
 /// The cultures DNN's installer offers, and the site templates its package ships (`DnnAccountRules`).
 pub const LANGUAGES: [&str; 6] = dnnm_wiring::prerequisites::LANGUAGES;
@@ -69,20 +69,6 @@ pub struct ImportRequest {
 }
 
 // ─── The rules, as pure functions ────────────────────────────────────────────
-
-/// "Deutsch (Deutschland) (de-DE)" - the language's own name and its code (`Languages.Name`).
-pub fn language_name(culture: &str) -> String {
-    let native = match culture {
-        "en-US" => "English (United States)",
-        "de-DE" => "Deutsch (Deutschland)",
-        "es-ES" => "Español (España)",
-        "fr-FR" => "Français (France)",
-        "it-IT" => "Italiano (Italia)",
-        "nl-NL" => "Nederlands (Nederland)",
-        _ => return culture.to_string(),
-    };
-    format!("{native} ({culture})")
-}
 
 /// `https://api.github.com/repos/dnnsoftware/Dnn.Platform/releases` → `dnnsoftware/Dnn.Platform` (`RepositoryLabel`).
 pub fn repository_label(api: &str) -> String {

@@ -1,7 +1,6 @@
-//! Downloads a DNN package and puts it into a site (`src/DnnManager.Infrastructure/Github/DnnPackageInstaller.cs`,
-//! `IDnnPackageInstaller`). With Keep downloaded DNN install packages on, the package is kept in
-//! `Documents\DnnManager\packages\<owner>.<repo>\` and used again next time instead of downloading it; otherwise it is
-//! downloaded into DNN Manager's own temporary folder and deleted after extracting - also when extracting fails.
+//! Downloads a DNN package and puts it into a site. With Keep downloaded DNN install packages on, the package is kept
+//! in `Documents\DnnManager\packages\<owner>.<repo>\` and used again next time instead of downloading it; otherwise it
+//! is downloaded into DNN Manager's own temporary folder and deleted after extracting - also when extracting fails.
 
 use std::collections::HashSet;
 use std::io::{Read, Write};

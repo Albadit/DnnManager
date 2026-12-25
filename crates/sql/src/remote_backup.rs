@@ -1,5 +1,5 @@
-//! BACKUP DATABASE on a (possibly external) SQL Server - a clone's live source (`Sql/RemoteSqlBackupService.cs`,
-//! `IRemoteSqlBackupService`). Returns the host-side path of the `.bak` when this PC can read it.
+//! BACKUP DATABASE on a (possibly external) SQL Server - a clone's live source. Returns the host-side path of the
+//! `.bak` when this PC can read it.
 //!
 //! Deviation: tiberius doesn't surface a statement's informational messages, so BACKUP's "10 percent processed" lines
 //! aren't reported while it runs.

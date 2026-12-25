@@ -1,6 +1,6 @@
 //! Paths in folders others can write to - a site's folder, the projects folder, Documents - for what DNN Manager does
-//! there with its administrator rights (`DnnManager.Application/SafePath.cs`). A link or junction on the way would take
-//! a delete, write, copy or permission change to wherever it points.
+//! there with its administrator rights. A link or junction on the way would take a delete, write, copy or permission
+//! change to wherever it points.
 //!
 //! Deviation: `dnnm_infrastructure::web_config::{is_inside, has_link}` are simpler checks (no root, nothing cached); the
 //! zip, copy and temp-folder code here needs the C#'s exact rules - the root counts, a path outside counts as a link,

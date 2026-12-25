@@ -1,7 +1,6 @@
-//! What DNN Manager needs on the PC (`Prereq/WindowsPrerequisiteChecker.cs`): IIS's Windows features - read and
-//! enabled with PowerShell's `Get-` / `Enable-WindowsOptionalFeature` (DISM) in one process for all of them - and
-//! Docker Desktop: its status from `docker version` / `docker ps`, installed with winget, started through Explorer so it
-//! runs as the signed-in user.
+//! What DNN Manager needs on the PC: IIS's Windows features - read and enabled with PowerShell's `Get-` /
+//! `Enable-WindowsOptionalFeature` (DISM) in one process for all of them - and Docker Desktop: its status from
+//! `docker version` / `docker ps`, installed with winget, started through Explorer so it runs as the signed-in user.
 //!
 //! Deviations, because `dnnm_infrastructure::process::run` takes no environment and gives the output at the end:
 //! - The feature names reach the script as single-quoted literals, not through `DNNMANAGER_FEATURES` in its
@@ -204,17 +203,6 @@ fn report_enabled(report: &mut dyn Reporter, missing: &[IisFeature], enabled: &H
 
 // ─── Docker Desktop ─────────────────────────────────────────────────────
 
-/// What `docker version` and `docker ps` say.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct DockerStatus {
-    pub installed: bool,
-    pub client_version: Option<String>,
-    pub running: bool,
-    pub server_version: Option<String>,
-    pub container_state: Option<String>,
-    pub container_status: Option<String>,
-}
-
 /// Installed for all users (Program Files), or for this account only (%LOCALAPPDATA%\Programs).
 #[cfg(not(windows))]
 pub fn docker_desktop_exe() -> PathBuf {
@@ -229,53 +217,6 @@ pub fn docker_desktop_exe() -> PathBuf {
         .join(r"Docker\Docker\Docker Desktop.exe");
     let mine = known_folder(&FOLDERID_LocalAppData).map(|l| l.join(r"Programs\DockerDesktop\Docker Desktop.exe"));
     [Some(all_users.clone()), mine].into_iter().flatten().find(|p| p.is_file()).unwrap_or(all_users)
-}
-
-fn docker(args: &[&str]) -> Option<ProcessOutput> {
-    let program = trusted::resolve("docker").path?;
-    // Docker Desktop half started can leave the CLI waiting for ever: a question gets half a minute.
-    process::run(program, args, Duration::from_secs(30)).ok()
-}
-
-/// `client|server` from `docker version --format` - the client prints even when the engine is down.
-pub fn parse_docker_version(stdout: &str) -> (String, String) {
-    let mut parts = stdout.trim().split('|');
-    let client = parts.next().unwrap_or_default().trim().to_string();
-    let server = parts.next().unwrap_or_default().trim().to_string();
-    (client, server)
-}
-
-/// The first `state|status` line of `docker ps --format`.
-pub fn parse_container(stdout: &str) -> (Option<String>, Option<String>) {
-    let Some(line) = stdout.lines().map(str::trim).find(|l| !l.is_empty()) else { return (None, None) };
-    let mut parts = line.split('|');
-    (parts.next().map(str::to_string), parts.next().map(str::to_string))
-}
-
-/// Docker's CLI and engine, and the container `container_name`.
-pub fn get_docker_status(container_name: &str) -> DockerStatus {
-    let version = docker(&["version", "--format", "{{.Client.Version}}|{{.Server.Version}}"]);
-    let (client, server) = version.as_ref().map(|v| parse_docker_version(&v.stdout)).unwrap_or_default();
-    let installed = !client.is_empty() || docker_desktop_exe().is_file();
-    let running = version.as_ref().is_some_and(ProcessOutput::success) && !server.is_empty();
-    if !running {
-        return DockerStatus {
-            installed,
-            client_version: (!client.is_empty()).then_some(client),
-            ..Default::default()
-        };
-    }
-    let filter = format!("name=^{container_name}$");
-    let ps = docker(&["ps", "-a", "--filter", &filter, "--format", "{{.State}}|{{.Status}}"]);
-    let (state, status) = ps.filter(ProcessOutput::success).map(|p| parse_container(&p.stdout)).unwrap_or_default();
-    DockerStatus {
-        installed: true,
-        client_version: Some(client),
-        running: true,
-        server_version: Some(server),
-        container_state: state,
-        container_status: status,
-    }
 }
 
 /// Installs Docker Desktop with winget.
@@ -407,14 +348,6 @@ mod tests {
         ensure_iis_features(&[], &mut op).unwrap();
         drop(op);
         assert_eq!(lines.0, vec!["No IIS features configured to check."]);
-    }
-
-    #[test]
-    fn parses_docker_output() {
-        assert_eq!(parse_docker_version("27.3.1|27.3.1\n"), ("27.3.1".into(), "27.3.1".into()));
-        assert_eq!(parse_docker_version("27.3.1|\n"), ("27.3.1".into(), "".into()));
-        assert_eq!(parse_container("\nrunning|Up 2 hours\n"), (Some("running".into()), Some("Up 2 hours".into())));
-        assert_eq!(parse_container(""), (None, None));
     }
 
     #[test]

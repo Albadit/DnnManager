@@ -1,11 +1,9 @@
-//! The project menu's "Open with ▸" (`Pages/Projects/ProjectMenu.cs`'s `OpenWithMenu`, `FillOpenWith`, `OpenInIde`,
-//! `OpenDatabase` and `LeavePasswordOnClipboard`): the code editors and IDEs found on this PC for the project's folder,
-//! then SQL Server Management Studio for its database - nothing listed that isn't installed.
+//! The project menu's "Open with ▸": the code editors and IDEs found on this PC for the project's folder, then SQL
+//! Server Management Studio for its database - nothing listed that isn't installed.
 //!
-//! - [`locate`]: what is installed (`Services/IdeLocator.cs`).
-//! - [`unelevated`]: an editor starts as the signed-in user (`Unelevated.cs`).
-//! - [`ssms`], [`connect_dialog`], [`secret_clipboard`]: SSMS on a database (`IdeLocator`, `SsmsConnectDialog.cs`,
-//!   `SecretClipboard.cs`).
+//! - [`locate`]: what is installed.
+//! - [`unelevated`]: an editor starts as the signed-in user.
+//! - [`ssms`], [`connect_dialog`], [`secret_clipboard`]: SSMS on a database.
 //!
 //! Threading: nothing here may run on the UI thread. [`open_with_entries`] waits for vswhere the first time (looked up
 //! once per run - [`warm_up`] starts that early, as the Projects page does) and reads the project's folder; [`open`]
@@ -87,12 +85,6 @@ pub fn warm_up() {
         locate::installed();
         locate::management_studios();
     });
-}
-
-/// The greyed "Open with…"'s tooltip ([`NOTHING_FOUND`]) when no editor, IDE or SSMS is installed; None when it is
-/// offered. Waits for the lookup the first time.
-pub fn nothing_found() -> Option<&'static str> {
-    (locate::installed().is_empty() && locate::management_studios().is_empty()).then_some(NOTHING_FOUND)
 }
 
 /// The submenu for a project in `project_dir`: the editors found (Visual Studio and Rider name the solution they open),
@@ -310,9 +302,9 @@ fn open_database(ssms: &Ide, context: &OpenContext<'_>, project: bool, host: &dy
     // Windows authentication to a server web.config names - not on this PC, not the one in Settings - hands it your
     // Windows sign-in (the check below, and SSMS): asked once, naming it.
     if database.user.is_empty()
-        && !SqlServerAddress::may_sign_in_as_user(&database.server, context.database_server)
+        && !dnnm_sql::address::may_sign_in_as_user(&database.server, context.database_server)
         && !host.confirm(
-            &SqlServerAddress::sign_in_question(&database.server, &format!("Opening it in {}", ssms.name)),
+            &dnnm_sql::address::sign_in_question(&database.server, &format!("Opening it in {}", ssms.name)),
             &format!("Sign in to {}", database.server),
             "Cancel",
         )

@@ -1,4 +1,4 @@
-//! DNN Manager's records and rules. No dependencies, like `src/DnnManager.Domain`.
+//! DNN Manager's records and rules. No dependencies.
 
 mod models;
 mod project_name;

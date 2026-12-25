@@ -1,7 +1,7 @@
-//! Settings (`Pages/SettingsPage.xaml(.cs)`, `SettingsPage.Keyboard.cs`), opened over the page: a search box and the
-//! categories on the left, the chosen one on the right, and Discard changes / Close / Save at the bottom. Every edit
-//! makes Save ready; Save checks the values (`UserSettings.Validate`, [`crate::setting_rules`]) and hands the new
-//! settings to the app ([`SettingsEvent::Save`]), which saves them, puts them to work and answers with
+//! Settings, opened over the page: a search box and the categories on the left, the chosen one on the right, and
+//! Discard changes / Close / Save at the bottom. Every edit makes Save ready; Save checks the values
+//! (`UserSettings.Validate`, [`crate::setting_rules`]) and hands the new settings to the app ([`SettingsEvent::Save`]),
+//! which saves them, puts them to work and answers with
 //! [`SettingsPage::saved`]. The keyboard shortcuts and the IIS features are saved at once
 //! ([`SettingsEvent::SaveAtOnce`]); the Test and Set up cards work with the saved settings, off the UI thread.
 //!

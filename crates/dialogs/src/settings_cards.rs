@@ -1,8 +1,6 @@
-//! Settings' Test and set up cards: the database server (`Controls/DatabaseServerCard.xaml(.cs)`,
-//! `DatabaseCheckList`), Docker (`Controls/DockerCard.xaml(.cs)`) and IIS (`Controls/IisCard.xaml(.cs)`). Each works
-//! with the saved settings and asks off the UI thread; an answer for an older test (or for settings saved since) is
-//! dropped. What changes the system - Set up docker-compose, Install Docker Desktop, Set up IIS - is the app's
-//! operation, asked for with an event.
+//! Settings' Test and set up cards: the database server, Docker and IIS. Each works with the saved settings and asks
+//! off the UI thread; an answer for an older test (or for settings saved since) is dropped. What changes the system -
+//! Set up docker-compose, Install Docker Desktop, Set up IIS - is the app's operation, asked for with an event.
 //!
 //! Deviation: the IIS features' states come from `dnnm_wiring::prerequisites::get_iis_feature_states`, which reads a feature
 //! it got no answer for as not enabled - so a feature shows Missing where the WPF app says Unknown, and the summary

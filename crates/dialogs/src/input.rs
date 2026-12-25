@@ -1,6 +1,6 @@
-//! A one-line text prompt (`Controls/InputDialog.xaml(.cs)`) - optionally checked as it is typed, with what is wrong
-//! under the box. Emits `DialogEvent::Done(text)` with the text trimmed; OK waits until the text isn't blank and the
-//! check finds nothing wrong. Clone's question, suggestion and check: `dnnm_wiring::clone_project`.
+//! A one-line text prompt - optionally checked as it is typed, with what is wrong under the box. Emits
+//! `DialogEvent::Done(text)` with the text trimmed; OK waits until the text isn't blank and the check finds nothing
+//! wrong. Clone's question, suggestion and check: `dnnm_wiring::clone_project`.
 //!
 //! The XAML selects the text when the dialog opens; here the cursor is put after it (Ctrl+A selects it), as the other
 //! dialogs of the port do.

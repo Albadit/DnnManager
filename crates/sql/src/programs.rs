@@ -1,8 +1,8 @@
-//! Starting docker, sqlcmd's SqlLocalDB, dotnet and SqlPackage as the C# does (`Processes/TrustedPrograms.cs`,
-//! `ChildEnvironment.cs`, `ProcessRunner.cs`): DNN Manager runs as Administrator, so a program is only started from a
-//! copy that nobody but administrators can change - a bare name looked up on the computer's PATH, never the user's -
-//! with an argument list (never a shell), without a window, in an environment with the variables that make programs
-//! load other code dropped, and ended with its child processes on a cancel or when its time is up.
+//! Starting docker, sqlcmd's SqlLocalDB, dotnet and SqlPackage as the C# does: DNN Manager runs as Administrator, so a
+//! program is only started from a copy that nobody but administrators can change - a bare name looked up on the
+//! computer's PATH, never the user's - with an argument list (never a shell), without a window, in an environment with
+//! the variables that make programs load other code dropped, and ended with its child processes on a cancel or when its
+//! time is up.
 //!
 //! Not elevated (the tests), there is no such boundary, and any program goes - as in the C#.
 //!
@@ -11,13 +11,15 @@
 //! for the whole of DNN Manager: each run has a job of its own, which ends it (and what it started) on a cancel, when
 //! its time is up, and when DNN Manager ends while it runs.
 
-use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use dnnm_application::operation::{CANCELLED, CancelToken};
+pub use dnnm_infrastructure::machine_path::Found as Resolved;
+use dnnm_infrastructure::machine_path::{find, machine_path, machine_path_ext, system_folders};
+use dnnm_infrastructure::trust;
 
 /// What a program wrote and how it ended (`ProcessResult`); exit code -1 when it couldn't be started or its time was up.
 #[derive(Debug, Clone, Default)]
@@ -107,9 +109,7 @@ fn run(mut r: Run<'_>) -> Result<ProcessResult, String> {
     let program = match resolve(r.program) {
         Resolved::Path(path) => path,
         Resolved::Refused { copy, reason } => {
-            return Ok(ProcessResult::failed(format!(
-                "DNN Manager doesn't start {copy} as Administrator: {reason} Install it for all users (in Program Files) - DNN Manager uses that copy."
-            )));
+            return Ok(ProcessResult::failed(trust::not_started(&copy, reason)));
         }
         Resolved::Missing => {
             return Ok(ProcessResult::failed(format!(
@@ -234,18 +234,6 @@ pub fn is_elevated() -> bool {
 
 // ─── Which copy may be started (TrustedPrograms) ───────────────────────────
 
-/// A program DNN Manager may start with its rights - the file's own path, links resolved - or why not.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Resolved {
-    Path(PathBuf),
-    /// A copy that was found but isn't trusted, and why - for a message.
-    Refused {
-        copy: String,
-        reason: String,
-    },
-    Missing,
-}
-
 /// `name` (`docker`, `dotnet`, or a full path) as it may be started: a full path is checked as it is, a bare name
 /// looked up on the computer's PATH - its first copy only administrators can change. Not elevated: the name itself.
 pub fn resolve(name: &str) -> Resolved {
@@ -255,26 +243,7 @@ pub fn resolve(name: &str) -> Resolved {
     if Path::new(name).is_absolute() {
         return check(Path::new(name));
     }
-    let mut refused = None;
-    for candidate in on_machine_path(name) {
-        match check(&candidate) {
-            Resolved::Path(path) => return Resolved::Path(path),
-            other => {
-                refused.get_or_insert(other);
-            }
-        }
-    }
-    if let Some(refused) = refused {
-        return refused;
-    }
-    // Only on the user's own PATH (installed for this account): there, but never started.
-    match on_user_path(name) {
-        Some(own) => Resolved::Refused {
-            copy: own.display().to_string(),
-            reason: "it is installed for your account only - programs without administrator rights could change it, and DNN Manager would run it as Administrator.".into(),
-        },
-        None => Resolved::Missing,
-    }
+    find(name)
 }
 
 fn check(file: &Path) -> Resolved {
@@ -283,54 +252,10 @@ fn check(file: &Path) -> Resolved {
     if !file.exists() {
         return Resolved::Missing;
     }
-    let Some(final_path) = trust::final_path(file) else {
-        return Resolved::Refused {
-            copy: file.display().to_string(),
-            reason: "it can't be opened to check it.".into(),
-        };
-    };
-    match trust::admin_only(&final_path) {
-        trust::Trust::AdminOnly => Resolved::Path(final_path),
-        trust::Trust::Unknown => Resolved::Refused {
-            copy: file.display().to_string(),
-            reason: "who may change it couldn't be read - try again in a moment.".into(),
-        },
-        trust::Trust::OthersCanChange => Resolved::Refused {
-            copy: file.display().to_string(),
-            reason:
-                "programs without administrator rights could change it, and DNN Manager would run it as Administrator."
-                    .into(),
-        },
+    match trust::check(file) {
+        Ok(path) => Resolved::Path(path),
+        Err(reason) => Resolved::Refused { copy: file.display().to_string(), reason },
     }
-}
-
-fn candidates(folders: &str, name: &str, path_ext: &str) -> Vec<PathBuf> {
-    let extensions: Vec<&str> = if Path::new(name).extension().is_some() {
-        vec![""]
-    } else {
-        path_ext.split(';').filter(|e| !e.is_empty()).collect()
-    };
-    let mut found = Vec::new();
-    for folder in folders.split(';').map(str::trim).filter(|f| !f.is_empty()) {
-        for extension in &extensions {
-            let candidate = Path::new(folder).join(format!("{name}{extension}"));
-            if candidate.is_absolute() && candidate.is_file() {
-                found.push(candidate);
-            }
-        }
-    }
-    found
-}
-
-/// Where `name` is on the computer's PATH, every copy in PATH's order.
-pub fn on_machine_path(name: &str) -> Vec<PathBuf> {
-    candidates(&machine_path(), name, &machine_path_ext())
-}
-
-fn on_user_path(name: &str) -> Option<PathBuf> {
-    let path = registry::user_value("Path")?;
-    let expanded = registry::expand_with_environment(&path);
-    candidates(&expanded, name, &machine_path_ext()).into_iter().next()
 }
 
 // ─── The environment of a program started elevated (ChildEnvironment) ──────
@@ -347,13 +272,11 @@ pub fn harden(environment: impl Iterator<Item = (String, String)>) -> Vec<(Strin
         })
         .map(|(name, _)| (name, None))
         .collect();
-    for (name, folder) in system_folders() {
-        if !folder.is_empty() {
-            changes.push((name.to_string(), Some(folder)));
-        }
+    for (name, folder) in system_folders().variables() {
+        changes.push((name.to_string(), Some(folder)));
     }
-    changes.push(("PATH".into(), Some(machine_path())));
-    changes.push(("PATHEXT".into(), Some(machine_path_ext())));
+    changes.push(("PATH".into(), Some(machine_path().join(";"))));
+    changes.push(("PATHEXT".into(), Some(machine_path_ext().join(";"))));
     changes.push(("DOTNET_EnableDiagnostics".into(), Some("0".into())));
     let docker_config =
         crate::dirs::docker_config().unwrap_or_else(|_| system32_dir().join("config").join("DnnManager-docker"));
@@ -361,75 +284,8 @@ pub fn harden(environment: impl Iterator<Item = (String, String)>) -> Vec<(Strin
     changes
 }
 
-/// The computer's PATH from the registry, its %variables% filled in only from Windows' own folders and the computer's
-/// variables - never the user's. A folder with a variable it can't fill in so is left out.
-pub fn machine_path() -> String {
-    registry::machine_value("Path")
-        .unwrap_or_default()
-        .split(';')
-        .map(str::trim)
-        .filter(|e| !e.is_empty())
-        .filter_map(|entry| expand(entry, 0))
-        .collect::<Vec<_>>()
-        .join(";")
-}
-
-pub fn machine_path_ext() -> String {
-    registry::machine_value("PATHEXT")
-        .filter(|e| !e.is_empty())
-        .and_then(|e| expand(&e, 0))
-        .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into())
-}
-
-fn expand(value: &str, depth: u32) -> Option<String> {
-    let folders: HashMap<String, String> =
-        system_folders().into_iter().filter(|(_, f)| !f.is_empty()).map(|(n, f)| (n.to_ascii_lowercase(), f)).collect();
-    let mut out = String::new();
-    let mut rest = value;
-    while let Some(start) = rest.find('%') {
-        let after = &rest[start + 1..];
-        let Some(end) = after.find('%').filter(|&e| e > 0 && !after[..e].contains(';')) else {
-            break;
-        };
-        out.push_str(&rest[..start]);
-        let name = &after[..end];
-        if let Some(folder) = folders.get(&name.to_ascii_lowercase()) {
-            out.push_str(folder);
-        } else {
-            let inner =
-                (depth < 3).then(|| registry::machine_value(name).and_then(|m| expand(&m, depth + 1))).flatten()?;
-            out.push_str(&inner);
-        }
-        rest = &after[end + 1..];
-    }
-    out.push_str(rest);
-    Some(out)
-}
-
 fn system32_dir() -> PathBuf {
     known_folders::windows().join("System32")
-}
-
-fn system_folders() -> Vec<(&'static str, String)> {
-    let windows = known_folders::windows().display().to_string();
-    let program_files = known_folders::program_files();
-    let common = known_folders::common_files();
-    let program_data = known_folders::program_data().display().to_string();
-    let drive = windows.get(..2).unwrap_or_default().to_string();
-    vec![
-        ("SystemRoot", windows.clone()),
-        ("windir", windows.clone()),
-        ("SystemDrive", drive),
-        ("ComSpec", system32_dir().join("cmd.exe").display().to_string()),
-        ("ProgramFiles", program_files.clone()),
-        ("ProgramW6432", program_files),
-        ("ProgramFiles(x86)", known_folders::program_files_x86()),
-        ("CommonProgramFiles", common.clone()),
-        ("CommonProgramW6432", common),
-        ("CommonProgramFiles(x86)", known_folders::common_files_x86()),
-        ("ProgramData", program_data.clone()),
-        ("ALLUSERSPROFILE", program_data),
-    ]
 }
 
 /// Windows' own folders, from Windows rather than the user's environment.
@@ -457,22 +313,6 @@ pub mod known_folders {
         known(&windows::Win32::UI::Shell::FOLDERID_ProgramFiles).map(|p| p.display().to_string()).unwrap_or_default()
     }
     #[cfg(windows)]
-    pub fn program_files_x86() -> String {
-        known(&windows::Win32::UI::Shell::FOLDERID_ProgramFilesX86).map(|p| p.display().to_string()).unwrap_or_default()
-    }
-    #[cfg(windows)]
-    pub fn common_files() -> String {
-        known(&windows::Win32::UI::Shell::FOLDERID_ProgramFilesCommon)
-            .map(|p| p.display().to_string())
-            .unwrap_or_default()
-    }
-    #[cfg(windows)]
-    pub fn common_files_x86() -> String {
-        known(&windows::Win32::UI::Shell::FOLDERID_ProgramFilesCommonX86)
-            .map(|p| p.display().to_string())
-            .unwrap_or_default()
-    }
-    #[cfg(windows)]
     pub fn program_data() -> PathBuf {
         known(&windows::Win32::UI::Shell::FOLDERID_ProgramData).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
     }
@@ -486,25 +326,12 @@ pub mod known_folders {
         String::new()
     }
     #[cfg(not(windows))]
-    pub fn program_files_x86() -> String {
-        String::new()
-    }
-    #[cfg(not(windows))]
-    pub fn common_files() -> String {
-        String::new()
-    }
-    #[cfg(not(windows))]
-    pub fn common_files_x86() -> String {
-        String::new()
-    }
-    #[cfg(not(windows))]
     pub fn program_data() -> PathBuf {
         std::env::temp_dir()
     }
 }
 
-/// Reading the registry's environment and LocalDB keys as written - %variables% not filled in from anyone's
-/// environment.
+/// Reading LocalDB's registry keys as written - %variables% not filled in from anyone's environment.
 pub mod registry {
     #[cfg(windows)]
     fn read(root: windows::Win32::System::Registry::HKEY, key: &str, name: &str) -> Option<String> {
@@ -522,21 +349,6 @@ pub mod registry {
             let length = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
             Some(String::from_utf16_lossy(&buffer[..length]))
         }
-    }
-
-    #[cfg(windows)]
-    const MACHINE_ENVIRONMENT: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
-
-    /// A variable of the computer's (HKLM), as written.
-    #[cfg(windows)]
-    pub fn machine_value(name: &str) -> Option<String> {
-        read(windows::Win32::System::Registry::HKEY_LOCAL_MACHINE, MACHINE_ENVIRONMENT, name)
-    }
-
-    /// A variable of the user's (HKCU) - only to name a copy in a message.
-    #[cfg(windows)]
-    pub fn user_value(name: &str) -> Option<String> {
-        read(windows::Win32::System::Registry::HKEY_CURRENT_USER, "Environment", name)
     }
 
     /// A string value under HKLM.
@@ -573,32 +385,6 @@ pub mod registry {
         names
     }
 
-    /// `text`'s %variables% from this process's environment (the user's PATH, only to name a copy in a message).
-    pub fn expand_with_environment(text: &str) -> String {
-        let mut out = String::new();
-        let mut rest = text;
-        while let Some(start) = rest.find('%') {
-            let after = &rest[start + 1..];
-            let Some(end) = after.find('%') else { break };
-            out.push_str(&rest[..start]);
-            match std::env::var(&after[..end]) {
-                Ok(value) => out.push_str(&value),
-                Err(_) => out.push_str(&rest[start..start + end + 2]),
-            }
-            rest = &after[end + 1..];
-        }
-        out.push_str(rest);
-        out
-    }
-
-    #[cfg(not(windows))]
-    pub fn machine_value(_name: &str) -> Option<String> {
-        None
-    }
-    #[cfg(not(windows))]
-    pub fn user_value(_name: &str) -> Option<String> {
-        None
-    }
     #[cfg(not(windows))]
     pub fn local_machine(_key: &str, _name: &str) -> Option<String> {
         None
@@ -606,254 +392,6 @@ pub mod registry {
     #[cfg(not(windows))]
     pub fn local_machine_subkeys(_key: &str) -> Vec<String> {
         Vec::new()
-    }
-}
-
-/// Who may change a file or folder: the owner and the DACL, read with Windows' own API.
-pub mod trust {
-    use std::path::{Path, PathBuf};
-
-    /// Whether only administrators can change a program - or that couldn't be found out (a read failed).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum Trust {
-        AdminOnly,
-        OthersCanChange,
-        Unknown,
-    }
-
-    /// NT SERVICE\TrustedInstaller, owner of Windows' own files and of Program Files.
-    pub const TRUSTED_INSTALLER_SID: &str = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
-    // SYSTEM, Administrators, CREATOR OWNER (whose rights go to the owner, checked on its own), TrustedInstaller.
-    const TRUSTED_SIDS: [&str; 4] = ["S-1-5-18", "S-1-5-32-544", "S-1-3-0", TRUSTED_INSTALLER_SID];
-
-    pub fn is_trusted_sid(sid: &str) -> bool {
-        TRUSTED_SIDS.contains(&sid)
-    }
-
-    // FileSystemRights: changing a file, or putting another in its place (or a DLL beside it).
-    const WRITE_DATA: u32 = 0x2;
-    const APPEND_DATA: u32 = 0x4;
-    const WRITE_EXTENDED_ATTRIBUTES: u32 = 0x10;
-    const DELETE_SUBDIRECTORIES_AND_FILES: u32 = 0x40;
-    const WRITE_ATTRIBUTES: u32 = 0x100;
-    const DELETE: u32 = 0x1_0000;
-    const CHANGE_PERMISSIONS: u32 = 0x4_0000;
-    const TAKE_OWNERSHIP: u32 = 0x8_0000;
-    pub const CHANGES: u32 = WRITE_DATA
-        | APPEND_DATA
-        | DELETE
-        | DELETE_SUBDIRECTORIES_AND_FILES
-        | CHANGE_PERMISSIONS
-        | TAKE_OWNERSHIP
-        | WRITE_ATTRIBUTES
-        | WRITE_EXTENDED_ATTRIBUTES;
-    const GENERIC_ALL: u32 = 0x1000_0000;
-    const GENERIC_WRITE: u32 = 0x4000_0000;
-
-    /// An access rule: who, what (a FileSystemRights mask, generic rights read as every change), whether it is for
-    /// what is made inside only.
-    #[derive(Debug, Clone)]
-    pub struct Rule {
-        pub sid: String,
-        pub mask: u32,
-        pub inherit_only: bool,
-    }
-
-    /// A file's or folder's owner and its allow rules (None: no DACL - everyone may do anything).
-    #[derive(Debug, Clone)]
-    pub struct Security {
-        pub owner: Option<String>,
-        pub allows: Option<Vec<Rule>>,
-    }
-
-    /// Whether only trusted accounts may do `rights` by `security` (and own it, with `check_owner`).
-    pub fn admin_only_rules(security: &Security, rights: u32, check_owner: bool, skip_inherit_only: bool) -> bool {
-        if check_owner && security.owner.as_deref().is_some_and(|o| !is_trusted_sid(o)) {
-            return false;
-        }
-        let Some(rules) = &security.allows else { return false };
-        !rules.iter().any(|r| {
-            let mask = if r.mask & (GENERIC_ALL | GENERIC_WRITE) != 0 { r.mask | CHANGES } else { r.mask };
-            mask & rights != 0 && !(skip_inherit_only && r.inherit_only) && !is_trusted_sid(&r.sid)
-        })
-    }
-
-    /// Whether only administrators (and Windows) can change `file`: the file, its folder, and every folder above -
-    /// none a link or junction, none that others may delete, rename or take over.
-    pub fn admin_only(file: &Path) -> Trust {
-        let attributes = |p: &Path| std::fs::symlink_metadata(p).map(|m| is_reparse_point(&m));
-        match attributes(file) {
-            Ok(false) => {}
-            Ok(true) => return Trust::OthersCanChange,
-            Err(e) => return io_trust(&e),
-        }
-        let file_rules = match read_security(file) {
-            Ok(s) => s,
-            Err(t) => return t,
-        };
-        if !admin_only_rules(&file_rules, CHANGES, true, false) {
-            return Trust::OthersCanChange;
-        }
-        let Some(folder) = file.parent() else { return Trust::OthersCanChange };
-        folder_admin_only(folder)
-    }
-
-    /// Whether only administrators can change `folder` and the folders above it (what a program in it, or a folder
-    /// DNN Manager keeps its own files in, needs).
-    pub fn folder_admin_only(folder: &Path) -> Trust {
-        let attributes = |p: &Path| std::fs::symlink_metadata(p).map(|m| is_reparse_point(&m));
-        match attributes(folder) {
-            Ok(false) => {}
-            Ok(true) => return Trust::OthersCanChange,
-            Err(e) => return io_trust(&e),
-        }
-        let mut above_rules = match read_security(folder) {
-            Ok(s) => s,
-            Err(t) => return t,
-        };
-        if !admin_only_rules(&above_rules, CHANGES, true, false) {
-            return Trust::OthersCanChange;
-        }
-        let mut above = folder.to_path_buf();
-        while let Some(parent) = above.parent().map(Path::to_path_buf) {
-            if parent.parent().is_some() && attributes(&parent).unwrap_or(true) {
-                return Trust::OthersCanChange;
-            }
-            let parent_rules = match read_security(&parent) {
-                Ok(s) => s,
-                Err(t) => return t,
-            };
-            if !admin_only_rules(&above_rules, DELETE | CHANGE_PERMISSIONS | TAKE_OWNERSHIP, false, true)
-                || !admin_only_rules(
-                    &parent_rules,
-                    DELETE_SUBDIRECTORIES_AND_FILES | CHANGE_PERMISSIONS | TAKE_OWNERSHIP,
-                    false,
-                    true,
-                )
-            {
-                return Trust::OthersCanChange;
-            }
-            above_rules = parent_rules;
-            above = parent;
-        }
-        Trust::AdminOnly
-    }
-
-    fn io_trust(e: &std::io::Error) -> Trust {
-        if e.kind() == std::io::ErrorKind::PermissionDenied { Trust::OthersCanChange } else { Trust::Unknown }
-    }
-
-    #[cfg(windows)]
-    fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
-        use std::os::windows::fs::MetadataExt;
-        metadata.file_attributes() & 0x400 != 0
-    }
-
-    #[cfg(not(windows))]
-    fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
-        metadata.file_type().is_symlink()
-    }
-
-    /// The owner and allow rules of `path`; Err with how to take a failure (not readable even by an administrator:
-    /// not to be trusted; anything else may pass).
-    #[cfg(windows)]
-    pub fn read_security(path: &Path) -> Result<Security, Trust> {
-        use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HLOCAL, LocalFree};
-        use windows::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
-        use windows::Win32::Security::{
-            ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, GetAce, INHERIT_ONLY_ACE,
-            OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-        };
-        use windows::core::HSTRING;
-
-        let mut owner = PSID::default();
-        let mut dacl: *mut ACL = std::ptr::null_mut();
-        let mut descriptor = PSECURITY_DESCRIPTOR::default();
-        let result = unsafe {
-            GetNamedSecurityInfoW(
-                &HSTRING::from(path.as_os_str()),
-                SE_FILE_OBJECT,
-                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
-                Some(&mut owner),
-                None,
-                Some(&mut dacl),
-                None,
-                &mut descriptor,
-            )
-        };
-        if result.is_err() {
-            return Err(if result == ERROR_ACCESS_DENIED { Trust::OthersCanChange } else { Trust::Unknown });
-        }
-        let security = unsafe {
-            let owner = sid_string(owner);
-            let allows = if dacl.is_null() {
-                None
-            } else {
-                let mut rules = Vec::new();
-                for index in 0..u32::from((*dacl).AceCount) {
-                    let mut ace = std::ptr::null_mut();
-                    if GetAce(dacl, index, &mut ace).is_err() {
-                        continue;
-                    }
-                    let header = &*(ace as *const ACE_HEADER);
-                    // Allowed, allowed-object, allowed-callback and allowed-callback-object: every kind that grants.
-                    if !matches!(header.AceType, 0 | 5 | 9 | 11) {
-                        continue;
-                    }
-                    let allowed = &*(ace as *const ACCESS_ALLOWED_ACE);
-                    // An object ACE keeps its SID further in; only the plain kinds are read for their SID, the others
-                    // count as anyone's.
-                    let sid = if matches!(header.AceType, 0 | 9) {
-                        sid_string(PSID(&allowed.SidStart as *const u32 as *mut _)).unwrap_or_default()
-                    } else {
-                        String::new()
-                    };
-                    rules.push(Rule {
-                        sid,
-                        mask: allowed.Mask,
-                        inherit_only: u32::from(header.AceFlags) & INHERIT_ONLY_ACE.0 != 0,
-                    });
-                }
-                Some(rules)
-            };
-            Security { owner, allows }
-        };
-        unsafe {
-            let _ = LocalFree(Some(HLOCAL(descriptor.0)));
-        }
-        Ok(security)
-    }
-
-    #[cfg(windows)]
-    unsafe fn sid_string(sid: windows::Win32::Security::PSID) -> Option<String> {
-        use windows::Win32::Foundation::{HLOCAL, LocalFree};
-        use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
-        use windows::core::PWSTR;
-        if sid.is_invalid() {
-            return None;
-        }
-        let mut text = PWSTR::null();
-        unsafe {
-            ConvertSidToStringSidW(sid, &mut text).ok()?;
-            let value = text.to_string().ok();
-            let _ = LocalFree(Some(HLOCAL(text.0.cast())));
-            value
-        }
-    }
-
-    #[cfg(not(windows))]
-    pub fn read_security(_path: &Path) -> Result<Security, Trust> {
-        Err(Trust::Unknown)
-    }
-
-    /// The path Windows opens for `file` - every link, junction and short name resolved - or None.
-    pub fn final_path(file: &Path) -> Option<PathBuf> {
-        let path = std::fs::canonicalize(file).ok()?;
-        let text = path.display().to_string();
-        if text.starts_with(r"\\?\UNC\") {
-            return None;
-        }
-        Some(PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text)))
     }
 }
 
@@ -975,15 +513,6 @@ mod tests {
     }
 
     #[test]
-    fn windows_own_programs_are_admin_only_and_a_temp_file_is_not() {
-        assert_eq!(trust::admin_only(&system32_dir().join("cmd.exe")), trust::Trust::AdminOnly);
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("x.exe");
-        std::fs::write(&file, b"x").unwrap();
-        assert_ne!(trust::admin_only(&file), trust::Trust::AdminOnly);
-    }
-
-    #[test]
     fn the_hardened_environment_drops_code_loading_variables_and_uses_the_machine_path() {
         let changes = harden(
             [
@@ -1001,24 +530,5 @@ mod tests {
         let path = get("PATH").flatten().unwrap();
         assert!(path.to_lowercase().contains(r"\windows\system32"), "{path}");
         assert!(!path.contains('%'), "{path}");
-    }
-
-    #[test]
-    fn rules_trust_only_administrators() {
-        use trust::{CHANGES, Rule, Security, admin_only_rules};
-        let rule = |sid: &str, mask, inherit_only| Rule { sid: sid.into(), mask, inherit_only };
-        let admins =
-            Security { owner: Some("S-1-5-32-544".into()), allows: Some(vec![rule("S-1-5-32-544", 0x1F01FF, false)]) };
-        assert!(admin_only_rules(&admins, CHANGES, true, false));
-        let users =
-            Security { owner: Some("S-1-5-32-544".into()), allows: Some(vec![rule("S-1-5-32-545", 0x2, false)]) };
-        assert!(!admin_only_rules(&users, CHANGES, true, false));
-        let inherit_only = Security { owner: None, allows: Some(vec![rule("S-1-5-11", 0x4000_0000, true)]) };
-        assert!(admin_only_rules(&inherit_only, CHANGES, false, true));
-        assert!(!admin_only_rules(&inherit_only, CHANGES, false, false), "generic write counts as a change");
-        let no_dacl = Security { owner: Some("S-1-5-18".into()), allows: None };
-        assert!(!admin_only_rules(&no_dacl, CHANGES, true, false));
-        let users_own = Security { owner: Some("S-1-5-21-1-2-3-1001".into()), allows: Some(vec![]) };
-        assert!(!admin_only_rules(&users_own, CHANGES, true, false));
     }
 }

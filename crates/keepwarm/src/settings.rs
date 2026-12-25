@@ -1,5 +1,5 @@
-//! Settings → Projects → Keep warm: `KeepWarmSettings` of `UserSettings.cs`, read from the `settings` rows
-//! (`projects.keepWarm.pingMinutes`, `.pingPath`, `.warmUpPath`) through [`Settings`].
+//! Settings → Projects → Keep warm: read from the `settings` rows (`projects.keepWarm.pingMinutes`, `.pingPath`,
+//! `.warmUpPath`) through [`Settings`].
 
 use dnnm_application::settings::Settings;
 use url::Url;

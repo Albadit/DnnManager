@@ -1,7 +1,6 @@
-//! The rules of the settings the Settings page edits - `Configuration/UserSettings.cs` (`Validate`, the defaults),
-//! `Configuration/SettingRules.cs`, `Abstractions/DnnInstall.cs`'s `DnnAccountRules` and the keep-warm page rules - and
-//! the settings rows the page reads and writes: lists (`key[i]`), lists of records (`key[i].name`) and the shortcuts'
-//! dictionary (`keyboard.shortcuts{id}`), as `Data/ValueRows.cs` lays them out.
+//! The rules of the settings the Settings page edits - their defaults, DNN's account rules and the keep-warm page
+//! rules - and the settings rows the page reads and writes: lists (`key[i]`), lists of records (`key[i].name`) and the
+//! shortcuts' dictionary (`keyboard.shortcuts{id}`).
 //!
 //! Ported here because `dnnm-application`'s `Settings` only knows the rows the app reads so far; the projects folder's
 //! rule is `dnnm_wiring::prerequisites::projects_folder_problem`, already ported there.
@@ -64,10 +63,6 @@ impl Category {
             Category::Help => "Help",
             Category::About => "About",
         }
-    }
-
-    pub fn from_tag(tag: &str) -> Option<Category> {
-        Category::ALL.into_iter().find(|c| c.tag().eq_ignore_ascii_case(tag))
     }
 
     pub fn label(self) -> &'static str {

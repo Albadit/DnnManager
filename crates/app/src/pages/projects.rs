@@ -1,6 +1,6 @@
-//! The Projects page (`Pages/ProjectsPage.xaml`): every DNN website in IIS - its state, bindings, DNN install and
-//! database - with search, the columns menu, "Only show running", ticking rows for the bulk actions, expanding a row
-//! for its facts, and Start / Stop / Restart per row.
+//! The Projects page: every DNN website in IIS - its state, bindings, DNN install and database - with search, the
+//! columns menu, "Only show running", ticking rows for the bulk actions, expanding a row for its facts, and Start /
+//! Stop / Restart per row.
 
 use dnnm_ui::px;
 use dnnm_ui::{Icon, IconSize};
@@ -779,7 +779,7 @@ impl ProjectsPage {
         }
     }
 
-    /// The text over the empty table (`ProjectsPage.xaml.cs:329-337`); None while it has rows.
+    /// The text over the empty table; None while it has rows.
     fn overlay(&self, store: &Store, visible: usize, q: &str) -> Option<String> {
         if visible > 0 {
             return None;

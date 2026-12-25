@@ -1,7 +1,6 @@
-//! Hosting a project folder that already holds a DNN site (`UseCases/HostExistingProjectUseCase.cs`) - its IIS
-//! website, its local database, or both - and New project's import (`UseCases/ImportProjectUseCase.cs`): a zipped site
-//! extracted into a new project folder, then hosted with its database restored from its backup. The site's files are
-//! never downloaded, copied or overwritten by hosting.
+//! Hosting a project folder that already holds a DNN site - its IIS website, its local database, or both - and New
+//! project's import: a zipped site extracted into a new project folder, then hosted with its database restored from its
+//! backup. The site's files are never downloaded, copied or overwritten by hosting.
 
 use std::path::{Path, PathBuf};
 

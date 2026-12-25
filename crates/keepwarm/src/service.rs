@@ -1,6 +1,6 @@
-//! The keep-warm service - `KeepWarmService.cs`. Keeps the sites switched to "keep warm" warm while DNN Manager runs:
-//! requests each one before IIS would shut its worker process down for being idle, and warms it up again as soon as
-//! that process is gone (a recycle, a crash, IIS or the site started again).
+//! The keep-warm service. Keeps the sites switched to "keep warm" warm while DNN Manager runs: requests each one before
+//! IIS would shut its worker process down for being idle, and warms it up again as soon as that process is gone (a
+//! recycle, a crash, IIS or the site started again).
 //!
 //! **What it costs.** One thread that sleeps until the next request is due - no timer at all while no site is kept
 //! warm - and a short-lived thread per request (at most [`rules::MAX_IN_FLIGHT`] at once). A request is DNN's tiny
@@ -33,9 +33,10 @@ use std::time::{Duration, Instant, SystemTime};
 
 use dnnm_application::iis::{IisServerState, IisSiteRuntime, states};
 use dnnm_application::project::ProjectState;
+use dnnm_infrastructure::local_time;
+use dnnm_infrastructure::sql_address::SqlServerAddress;
 
 use crate::debugger;
-use crate::local_time;
 use crate::model::{
     KeepWarmNotice, KeepWarmOutcome, KeepWarmOutcomeKind, KeepWarmPause, KeepWarmRequestKind, KeepWarmState,
     KeepWarmStatus,
@@ -45,7 +46,6 @@ use crate::records::KeepWarmRecords;
 use crate::requester::{KeepWarmRequester, sql_answers};
 use crate::rules;
 use crate::settings::KeepWarmSettings;
-use crate::sql_address::SqlServerAddress;
 
 const NEVER: i64 = i64::MAX;
 // How long a site waits before a debugger or a failure an operation may have caused is looked at again.
@@ -981,7 +981,7 @@ impl Core {
         // DNN can't start without its database: a warm-up waits for the SQL Server the site's web.config connects to
         // (when it is reached over TCP).
         let sql = if cold && project.database_name.is_some() && !project.database_is_file {
-            SqlServerAddress::parse(project.database_server.as_deref()).tcp_endpoint()
+            SqlServerAddress::parse(project.database_server.as_deref().unwrap_or_default()).tcp_endpoint()
         } else {
             None
         };

@@ -1,7 +1,6 @@
-//! Change host password (`UseCases/ChangeHostPasswordUseCase.cs`): sets a new password for one of a DNN site's host
-//! accounts, the way DNN's membership provider stores passwords, then restarts the site (DNN caches its users). A
-//! LocalDB file database can only be opened while the site doesn't use it, so that site is stopped meanwhile - and
-//! started again only if it ran.
+//! Change host password: sets a new password for one of a DNN site's host accounts, the way DNN's membership provider
+//! stores passwords, then restarts the site (DNN caches its users). A LocalDB file database can only be opened while
+//! the site doesn't use it, so that site is stopped meanwhile - and started again only if it ran.
 
 use std::fmt;
 use std::path::{Path, PathBuf};

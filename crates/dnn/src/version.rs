@@ -1,5 +1,5 @@
 //! .NET's `System.Version` as DNN Manager uses it for DNN versions: two to four numbers, a missing build or revision
-//! sorting before 0 (`10.3` < `10.3.0`), and `DnnInstall.Number` (`src/DnnManager.Application/UseCases/DnnInstall.cs`).
+//! sorting before 0 (`10.3` < `10.3.0`), and `DnnInstall.Number`.
 
 use std::fmt;
 use std::sync::LazyLock;

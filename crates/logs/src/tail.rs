@@ -1,5 +1,5 @@
-//! A log being shown (`ILogTail`, `FileLogTail`, `WholeFileTail` in `SiteLogs.cs`): its newest lines first, then what
-//! is written to it. A large file is never read whole: only its end, then what is added.
+//! A log being shown: its newest lines first, then what is written to it. A large file is never read whole: only its
+//! end, then what is added.
 //!
 //! The C# tails run their own timers and raise events on a background thread; the port's are pulled instead - the app
 //! calls [`LogTail::start`] once and [`LogTail::poll`] every [`LogTail::poll_every`] on its background executor, and

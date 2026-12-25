@@ -1,4 +1,4 @@
-//! The token of an unelevated terminal - ports `UnelevatedToken` in `Infrastructure/Terminal/PseudoConsole.cs`.
+//! The token of an unelevated terminal.
 //!
 //! DNN Manager's own token with what makes it Administrator taken out, as Windows' User Account Control makes the
 //! signed-in user's everyday token from the elevated one. The Administrators group only denies (it never grants), every

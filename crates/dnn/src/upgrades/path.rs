@@ -1,6 +1,5 @@
-//! DNN's suggested upgrade path and the steps from a site's version to the one asked for
-//! (`src/DnnManager.Application/Upgrades/DnnUpgradePath.cs`), with the path's edits made in Settings
-//! (`DnnUpgradeStopSetting` and `SettingRules.UpgradeStopVersion` / `UpgradeStopsProblem`).
+//! DNN's suggested upgrade path and the steps from a site's version to the one asked for, with the path's edits made in
+//! Settings (`DnnUpgradeStopSetting` and `SettingRules.UpgradeStopVersion` / `UpgradeStopsProblem`).
 
 use std::fmt;
 use std::sync::LazyLock;

@@ -1,6 +1,5 @@
-//! The sites kept warm: a row each in the `keep_warm` table of `dnnmanager.db` - `KeepWarmRecords.cs`. Written the
-//! moment one is switched on or off, so the next start keeps the same sites warm. When the database can't be read, no
-//! site counts as kept warm.
+//! The sites kept warm: a row each in the `keep_warm` table of `dnnmanager.db`. Written the moment one is switched on
+//! or off, so the next start keeps the same sites warm. When the database can't be read, no site counts as kept warm.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

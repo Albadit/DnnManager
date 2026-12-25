@@ -1,10 +1,9 @@
-//! Change host password (`Controls/HostPasswordDialog.xaml(.cs)`): which host account gets which new password - typed
-//! twice, or generated and shown. A site with one host account isn't asked which. Emits
-//! `DialogEvent::Done(HostPasswordChoice)`; the app runs `dnnm_wiring::change_host_password` with it.
+//! Change host password: which host account gets which new password - typed twice, or generated and shown. A site with
+//! one host account isn't asked which. Emits `DialogEvent::Done(HostPasswordChoice)`; the app runs
+//! `dnnm_wiring::change_host_password` with it.
 //!
-//! Also [`PasswordField`], the password box with its eye button (`Controls/PasswordInput.xaml`), which Change
-//! connection uses too: dots in [`crate::password_input::PasswordInput`], the text itself in a `TextInput` while it is
-//! shown, the two kept alike.
+//! Also [`PasswordField`], the password box with its eye button, which Change connection uses too: dots in
+//! [`crate::password_input::PasswordInput`], the text itself in a `TextInput` while it is shown, the two kept alike.
 
 use dnnm_ui::px;
 use dnnm_ui::{Icon, IconSize};
@@ -22,7 +21,7 @@ use dnnm_ui::{self as ui, Pad, Tip};
 
 use crate::password_input::{PasswordChanged, PasswordInput};
 
-/// `GlyphShow` and `GlyphHide` of `Themes/Icons.xaml`: the eye, and the eye struck through while the text shows.
+/// The eye, and the eye struck through while the text shows.
 const SHOW: Icon = Icon::Show;
 const HIDE: Icon = Icon::Hide;
 

@@ -1,8 +1,8 @@
-//! Set up docker-compose (`UseCases/SetupSqlContainerUseCase.cs`): the shared SQL Server in Docker from the settings -
-//! `docker compose up -d` with their docker-compose.yml (no file is written; the compose project is `dnn-mssql`, and a
-//! container of the old project `dnn-shared` is handed over) - then waiting until SQL Server takes the sa login. A data
-//! volume made by DNN Manager 1.7.1 or older keeps that version's default sa password: it is found, and taken into the
-//! settings when the caller can save it - the container is then made again with it.
+//! Set up docker-compose: the shared SQL Server in Docker from the settings - `docker compose up -d` with their
+//! docker-compose.yml (no file is written; the compose project is `dnn-mssql`, and a container of the old project
+//! `dnn-shared` is handed over) - then waiting until SQL Server takes the sa login. A data volume made by DNN Manager
+//! 1.7.1 or older keeps that version's default sa password: it is found, and taken into the settings when the caller
+//! can save it - the container is then made again with it.
 //!
 //! Deviation: the C#'s in-place progress line ("Waiting for SQL Server to accept the sa login… 12s", every 3 s) has no
 //! counterpart in the port's `Reporter`; it is an info line every 30 s instead.

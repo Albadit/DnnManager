@@ -1,6 +1,6 @@
-//! What every dialog shares (`Controls/*Dialog.xaml`, `Themes/Controls/InputStyles.xaml`): the frame - its title, the
-//! content with a 20 px margin, the button bar under a line with the buttons on the right - and the form pieces: a
-//! field's label, a text field, a check box and a radio button with their text, and `FieldError`'s red line.
+//! What every dialog shares: the frame - its title, the content with a 20 px margin, the button bar under a line with
+//! the buttons on the right - and the form pieces: a field's label, a text field, a check box and a radio button with
+//! their text, and `FieldError`'s red line.
 //!
 //! A dialog is a GPUI view that emits [`DialogEvent`]; the app shows it over the window (dimmed behind, Esc cancels)
 //! and acts on what it returns.
@@ -10,14 +10,14 @@ use crate::{Icon, IconSize};
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, Div, ElementId, Entity, FocusHandle, Focusable, FontWeight, KeyBinding, MouseButton,
-    MouseDownEvent, SharedString, Stateful, Window, actions, anchored, canvas, deferred, div, prelude::*,
+    App, Div, ElementId, Entity, FocusHandle, Focusable, FontWeight, KeyBinding, MouseButton, MouseDownEvent,
+    SharedString, Stateful, Window, actions, anchored, canvas, deferred, div, prelude::*,
 };
 
 use crate::text_input::TextInput;
 use crate::theme::Theme;
-use crate::{ButtonKind, button, icon_sized, icons};
 use crate::{Pad, Tip};
+use crate::{icon_sized, icons};
 
 /// How a dialog ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,24 +95,6 @@ pub fn frame_with_tip(
                 .bg(c.card_bg)
                 .child(buttons),
         )
-}
-
-/// The OK and Cancel buttons of a form: OK primary (or red when it deletes or replaces), disabled while the form has a
-/// problem.
-pub fn ok_cancel(
-    ok: impl Into<SharedString>,
-    ok_enabled: bool,
-    danger: bool,
-    on_ok: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    cx: &App,
-) -> Div {
-    let kind = if danger { ButtonKind::Danger } else { ButtonKind::Primary };
-    div()
-        .flex()
-        .gap(px(8.0))
-        .child(button("dialog-ok", ok, kind, ok_enabled, cx).when(ok_enabled, |b| b.on_click(on_ok)))
-        .child(button("dialog-cancel", "Cancel", ButtonKind::Secondary, true, cx).on_click(on_cancel))
 }
 
 /// A field's label, above it (`FieldLabel`). It carries no spacing: the form's flex column puts 4 px between the

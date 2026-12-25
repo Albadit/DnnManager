@@ -1,7 +1,7 @@
-//! What's new - `Controls/WhatsNewDialog.xaml(.cs)` and `Services/ReleaseNotes.cs`: the release notes of one or more
-//! versions, newest first, from `.docs/release-notes/v*.md` (embedded at build time by `build.rs`, as the WPF project
-//! embeds them), drawn with the [`markdown`](crate::markdown) renderer. Shown by the first start of a newer version
-//! ([`between`] the version before the update and this one) and by Help → What's New in This Version ([`latest`]).
+//! What's new: the release notes of one or more versions, newest first, from `.docs/release-notes/v*.md` (embedded at
+//! build time by `build.rs`), drawn with the [`markdown`](crate::markdown) renderer. Shown by the first start of a
+//! newer version ([`between`] the version before the update and this one) and by Help → What's New in This Version
+//! ([`latest`]).
 
 use dnnm_ui::px;
 use std::cmp::Ordering;

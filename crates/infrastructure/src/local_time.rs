@@ -8,6 +8,12 @@ pub fn hms(at: SystemTime) -> String {
     format!("{h:02}:{m:02}:{s:02}")
 }
 
+/// "14:03" in local time.
+pub fn hm(at: SystemTime) -> String {
+    let (h, m, _) = local_hms(at);
+    format!("{h:02}:{m:02}")
+}
+
 /// .NET's `{0:g}`: the user's short date and short time ("16-11-2026 14:03").
 #[cfg(windows)]
 pub fn short_date_time(at: SystemTime) -> String {

@@ -1,7 +1,6 @@
-//! The records a site's database connection is chosen and tested with, as the dialogs and use cases see them
-//! (`Application/Abstractions/Databases.cs`: `DatabaseConnection`, `DatabaseCheck`, `DatabaseCheckReport`). The SQL
-//! crate has records of its own for the same things; `dnnm-wiring` turns one into the other. A password is only held
-//! in memory, to sign in or to write web.config: nothing here prints one.
+//! The records a site's database connection is chosen and tested with, as the dialogs and use cases see them. The SQL
+//! crate has records of its own for the same things; `dnnm-wiring` turns one into the other. A password is only held in
+//! memory, to sign in or to write web.config: nothing here prints one.
 
 use std::fmt;
 

@@ -1,7 +1,7 @@
-//! `EditBindingsUseCase` (`UseCases/EditProjectUseCases.cs`): Edit host names - the site's http bindings as the dialog
-//! left them, with DNN's portal aliases following: a changed host name's alias is renamed, a new one's added. Its https
-//! and other bindings stay. A LocalDB file database can only be opened while the site doesn't use it, so that site is
-//! stopped meanwhile and started again if it ran.
+//! `EditBindingsUseCase`: Edit host names - the site's http bindings as the dialog left them, with DNN's portal aliases
+//! following: a changed host name's alias is renamed, a new one's added. Its https and other bindings stay. A LocalDB
+//! file database can only be opened while the site doesn't use it, so that site is stopped meanwhile and started again
+//! if it ran.
 
 use std::path::PathBuf;
 use std::sync::Arc;

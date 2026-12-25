@@ -1,5 +1,4 @@
-//! What a site was like before an upgrade step and what became of its content
-//! (`src/DnnManager.Application/Upgrades/DnnUpgradeChecks.cs`: the records and `DnnContentComparison`).
+//! What a site was like before an upgrade step and what became of its content.
 
 use std::collections::{HashMap, HashSet};
 

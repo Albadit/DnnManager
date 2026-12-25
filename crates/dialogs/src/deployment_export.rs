@@ -1,7 +1,7 @@
-//! Export for deployment (`Controls/DeploymentExportDialog.xaml(.cs)`): what the package for the live server is made
-//! for - the live domains, whether the live site uses HTTPS, the live database's connection string, whether the
-//! database goes along, and the folder it is written to, outside the site's folder so the package doesn't end up in
-//! the next one. Emits `DialogEvent::Done(ExportForDeploymentRequest)`; the app runs
+//! Export for deployment: what the package for the live server is made for - the live domains, whether the live site
+//! uses HTTPS, the live database's connection string, whether the database goes along, and the folder it is written to,
+//! outside the site's folder so the package doesn't end up in the next one. Emits
+//! `DialogEvent::Done(ExportForDeploymentRequest)`; the app runs
 //! `dnnm_wiring::export_for_deployment::export_for_deployment` with it.
 
 use dnnm_ui::px;

@@ -1,4 +1,4 @@
-//! Set up docker-compose (`Controls/DockerCard.xaml.cs` `SetupCompose_Click`, `UseCases/SetupSqlContainerUseCase.cs`).
+//! Set up docker-compose.
 //!
 //! The app: Settings → Docker container's "Set up docker-compose" runs [`setup_sql_container`] as an operation titled
 //! [`SETUP_COMPOSE_TITLE`], then tests the container again. `adopt_password` saves an old volume's sa password as

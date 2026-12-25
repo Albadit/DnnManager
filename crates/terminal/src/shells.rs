@@ -1,5 +1,4 @@
-//! The shells a terminal offers, and the terminal's font - ports `Presentation/Services/TerminalService.cs` (and
-//! `TerminalSettings`' defaults from `UserSettings.cs`).
+//! The shells a terminal offers, and the terminal's font.
 //!
 //! A terminal starts as the signed-in user - without DNN Manager's administrator rights: any shell they have, with
 //! their profile and PATH. An Administrator terminal is asked for on its own; it runs with those rights, so only a
@@ -16,8 +15,6 @@ pub const DEFAULT_FONT: &str = "Cascadia Mono, Consolas, Courier New";
 pub const DEFAULT_SHELL: &str = "powershell";
 /// `terminal.fontSize`'s default and range.
 pub const DEFAULT_FONT_SIZE: f32 = 13.0;
-pub const MIN_FONT_SIZE: f32 = 8.0;
-pub const MAX_FONT_SIZE: f32 = 32.0;
 
 /// Fixed-width fonts worth offering; only the installed ones are listed ([`installed_fonts`]).
 pub const FONT_CANDIDATES: [&str; 10] = [
@@ -128,7 +125,7 @@ impl Shells {
         admin_candidates: &[String],
         (user_arguments, admin_arguments): (&'static str, &'static str),
         exists: &dyn Fn(&str) -> bool,
-        resolve: &dyn Fn(&str, &str) -> Result<String, String>,
+        resolve: &dyn Fn(&str) -> Result<String, String>,
     ) {
         if let Some(exe) = user_candidates.iter().find(|c| exists(c)) {
             self.user.push(shell(key, name, exe.clone(), user_arguments, false, None));
@@ -136,7 +133,7 @@ impl Shells {
         // The first copy that may run as Administrator - or, when none may, the first found, greyed with why.
         let mut refused = None;
         for candidate in admin_candidates.iter().filter(|c| exists(c)) {
-            match resolve(candidate, name) {
+            match resolve(candidate) {
                 Ok(path) => {
                     self.administrator.push(shell(key, name, path, admin_arguments, true, None));
                     return;
@@ -178,11 +175,7 @@ struct Places {
 }
 
 #[cfg(windows)]
-fn build(
-    places: &Places,
-    exists: &dyn Fn(&str) -> bool,
-    resolve: &dyn Fn(&str, &str) -> Result<String, String>,
-) -> Shells {
+fn build(places: &Places, exists: &dyn Fn(&str) -> bool, resolve: &dyn Fn(&str) -> Result<String, String>) -> Shells {
     use crate::environment::join;
     let mut shells = Shells::default();
 
@@ -224,13 +217,13 @@ pub fn find_shells() -> Shells {
 /// thread, once.
 #[cfg(windows)]
 pub fn find_shells() -> Shells {
-    let folders = crate::environment::system_folders();
+    let folders = dnnm_infrastructure::machine_path::system_folders();
     // The user's PATH as this process has it (the computer's and theirs): for a shell that runs as them.
     let user_path = std::env::var("PATH")
         .unwrap_or_default()
         .split(';')
         .map(str::trim)
-        .filter(|folder| crate::trust::is_fully_qualified(folder))
+        .filter(|folder| Path::new(folder).is_absolute())
         .map(str::to_string)
         .collect();
     let places = Places {
@@ -239,14 +232,14 @@ pub fn find_shells() -> Shells {
         program_files_x86: folders.program_files_x86.clone(),
         local_app_data: std::env::var("LOCALAPPDATA").unwrap_or_default(),
         user_path,
-        machine_path_pwsh: crate::trust::on_machine_path("pwsh.exe"),
+        machine_path_pwsh: dnnm_infrastructure::machine_path::on_machine_path("pwsh.exe")
+            .iter()
+            .map(|copy| copy.display().to_string())
+            .collect(),
     };
     let elevated = crate::token::is_elevated();
     let exists = |path: &str| Path::new(path).is_file();
-    let resolve = |path: &str, name: &str| {
-        let resolved = crate::trust::resolve(path, elevated);
-        resolved.path.clone().ok_or_else(|| resolved.problem(name))
-    };
+    let resolve = |path: &str| crate::trust::resolve(path, elevated);
     build(&places, &exists, &resolve)
 }
 
@@ -275,7 +268,7 @@ mod tests {
         ];
         let exists = |p: &str| installed.contains(&p);
         // Only Windows' own folder is admin-only here.
-        let resolve = |p: &str, _: &str| {
+        let resolve = |p: &str| {
             if p.starts_with("C:\\Windows\\") { Ok(p.to_string()) } else { Err(format!("refused {p}")) }
         };
         let shells = build(&places(), &exists, &resolve);
@@ -314,7 +307,7 @@ mod tests {
     #[test]
     fn default_shells() {
         let exists = |p: &str| p.ends_with("cmd.exe") || p.ends_with("bash.exe");
-        let resolve = |p: &str, _: &str| if p.ends_with("cmd.exe") { Ok(p.to_string()) } else { Err("no".to_string()) };
+        let resolve = |p: &str| if p.ends_with("cmd.exe") { Ok(p.to_string()) } else { Err("no".to_string()) };
         let shells = build(&places(), &exists, &resolve);
         assert_eq!(shells.default_shell("gitbash").unwrap().key, "gitbash");
         assert_eq!(shells.default_shell("GITBASH").unwrap().key, "gitbash");

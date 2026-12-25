@@ -1,7 +1,6 @@
-//! The pre-upgrade analyser's eyes (`src/DnnManager.Infrastructure/Dnn/DnnSiteInspector.cs`, `IDnnSiteInspector`):
-//! reads a DNN site, its database, IIS and this PC into `DnnSiteFacts` - without changing anything. Assemblies are read
-//! from their metadata (what they reference), never loaded. The database is read through `SiteSql`; what the C# asks
-//! `IIisManager.GetSiteDetails` for comes in as `SiteIis`.
+//! The pre-upgrade analyser's eyes: reads a DNN site, its database, IIS and this PC into `DnnSiteFacts` - without
+//! changing anything. Assemblies are read from their metadata (what they reference), never loaded. The database is read
+//! through `SiteSql`; what the C# asks `IIisManager.GetSiteDetails` for comes in as `SiteIis`.
 
 use std::collections::HashSet;
 use std::path::Path;

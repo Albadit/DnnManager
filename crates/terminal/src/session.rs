@@ -1,5 +1,4 @@
-//! A shell running in a pseudo console, with the screen its output is drawn into - ports
-//! `Presentation/Terminal/TerminalSession.cs`.
+//! A shell running in a pseudo console, with the screen its output is drawn into.
 //!
 //! The output is read on a thread of its own and sent as [`SessionEvent`]s; the owner (the view, on the UI thread)
 //! applies them in batches with [`TerminalSession::apply_output`], so a program that prints a lot doesn't queue one
@@ -231,7 +230,7 @@ mod tests {
     #[test]
     fn a_shell_runs_in_a_pseudo_console_and_its_output_arrives() {
         pty::drop_rights_always(true);
-        let system = crate::environment::system_folders().system;
+        let system = dnnm_infrastructure::machine_path::system_folders().system;
         let cmd = crate::environment::join(&system, "cmd.exe");
         let mut session =
             TerminalSession::start(&format!("\"{cmd}\" /d /c echo hi"), &system, 80, 25, false).expect("started");

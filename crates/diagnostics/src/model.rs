@@ -1,6 +1,5 @@
-//! What the Details view shows, as plain data (`Inspector.cs`: `Health`, `InspectorRow`, `InspectorTable`,
-//! `InspectorSection`): tabs of sections, each section rows of a label and a value, a table, or a note. The app draws
-//! it - see the crate's documentation for how.
+//! What the Details view shows, as plain data: tabs of sections, each section rows of a label and a value, a table, or
+//! a note. The app draws it - see the crate's documentation for how.
 
 /// How a value or a row stands: nothing to say, as it should be, worth a look, wrong - or not known (a gray dot).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]

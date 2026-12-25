@@ -1,6 +1,5 @@
 //! SQL Server Management Studio: starting it on a database (`IdeLocator.OpenDatabase`, `StartManagementStudio`,
-//! `FindRunning`) and with DNN Manager's rights only from a copy nobody but administrators can change
-//! (`Infrastructure/Processes/ElevatedStart.cs`'s `Start`).
+//! `FindRunning`) and with DNN Manager's rights only from a copy nobody but administrators can change.
 //!
 //! SSMS starts with DNN Manager's administrator rights - Windows authentication signs in as an administrator then - so
 //! only a copy that only administrators can change; [`crate::locate::refusal`] says beforehand when it isn't one.

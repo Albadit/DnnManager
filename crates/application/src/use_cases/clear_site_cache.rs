@@ -1,7 +1,7 @@
-//! `ClearSiteCacheUseCase.cs`: the three-dot menu's "Clear website cache" - for a DNN site its file cache
-//! (`Portals\_default\Cache`) and its bundled CSS / JavaScript (`App_Data\ClientDependency`), then for any site its app
-//! pool is recycled, which empties what ASP.NET and DNN keep in memory. The site restarts; its next request builds
-//! everything anew. Nothing is noted to undo: a cache is made again by the site itself.
+//! The three-dot menu's "Clear website cache" - for a DNN site its file cache (`Portals\_default\Cache`) and its
+//! bundled CSS / JavaScript (`App_Data\ClientDependency`), then for any site its app pool is recycled, which empties
+//! what ASP.NET and DNN keep in memory. The site restarts; its next request builds everything anew. Nothing is noted to
+//! undo: a cache is made again by the site itself.
 //!
 //! The site's folder is the app pool's to write: the file work goes through [`CacheFiles`], which never deletes
 //! through a link or junction (`SafePath`).

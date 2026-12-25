@@ -1,5 +1,4 @@
-//! The bottom panel's Terminal (the C# `Infrastructure/Terminal`, `Presentation/Terminal`,
-//! `Presentation/Services/TerminalService.cs` and the terminal parts of `Controls/TerminalPanel.xaml(.cs)`).
+//! The bottom panel's Terminal.
 //!
 //! GPUI-independent: [`TerminalSession`] (a shell in a Windows pseudo console, unelevated unless asked), the VT
 //! parser and screen [`TerminalBuffer`], and the shells [`find_shells`] offers. On top: [`TerminalView`] draws a

@@ -1,6 +1,6 @@
-//! DNN's install template, `Install\DotNetNuke.install.config` (`src/DnnManager.Infrastructure/Dnn/DnnInstallTemplate.cs`):
-//! what DNN's unattended install creates - the host account, the website and its alias. Written from the template DNN
-//! ships (`DotNetNuke.install.config.resources`), so everything else stays as DNN has it.
+//! DNN's install template, `Install\DotNetNuke.install.config`: what DNN's unattended install creates - the host
+//! account, the website and its alias. Written from the template DNN ships (`DotNetNuke.install.config.resources`), so
+//! everything else stays as DNN has it.
 
 use std::path::{Path, PathBuf};
 
