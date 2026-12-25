@@ -262,7 +262,8 @@ projects folder (**Settings → Projects**) - every folder with `bin/DotNetNuke.
 database, as **Folder - no IIS**: there is nothing to start or stop, and the actions that need IIS, Windows or its
 tools aren't offered or say so. The window, Settings, the release lists, the status bar's memory, processor and
 disk, and checking a SQL Server connection with a SQL login work. **New project** is shown but locked. The projects
-folder is `DNN` in your home folder unless you choose another (`C:\DNN` on Windows); the disk shown is its disk.
+folder is `DNN` in your home folder unless you choose another (`C:\inetpub\DNN` on Windows); the disk shown is its
+disk.
 Shortcuts take ⌘ there ([the window](#the-window)).
 
 ## When something goes wrong

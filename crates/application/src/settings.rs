@@ -51,16 +51,32 @@ impl PanelAlignment {
     }
 }
 
-/// The projects folder when none is chosen: `C:\DNN` on Windows; on macOS and Linux `DNN` in the home folder
+/// The projects folder on Windows when none is chosen: a folder of its own, not `C:\inetpub` itself - that also holds
+/// IIS's own folders, and the projects folder is kept to administrators and you.
+const WINDOWS_PROJECTS_FOLDER: &str = r"C:\inetpub\DNN";
+
+/// The default up to 2.0.5.
+const OLD_WINDOWS_PROJECTS_FOLDER: &str = r"C:\DNN";
+
+/// The projects folder when none is chosen: `C:\inetpub\DNN` on Windows - or `C:\DNN`, the default up to 2.0.5, while
+/// there are DNN sites in it, so nobody's projects disappear; on macOS and Linux `DNN` in the home folder
 /// (`/Users/you/DNN`, `/home/you/DNN`) - a Windows path is no folder there.
 pub fn default_projects_folder() -> String {
+    // Looked up once: the default stays the same while DNN Manager runs.
+    static OLD_IN_USE: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| cfg!(windows) && holds_a_dnn_site(OLD_WINDOWS_PROJECTS_FOLDER.as_ref()));
     let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(std::path::PathBuf::from);
-    projects_folder_for(cfg!(windows), home.as_deref())
+    projects_folder_for(cfg!(windows), *OLD_IN_USE, home.as_deref())
 }
 
-fn projects_folder_for(windows: bool, home: Option<&std::path::Path>) -> String {
+fn holds_a_dnn_site(folder: &std::path::Path) -> bool {
+    std::fs::read_dir(folder)
+        .is_ok_and(|sites| sites.flatten().any(|site| site.path().join("bin").join("DotNetNuke.dll").is_file()))
+}
+
+fn projects_folder_for(windows: bool, old_in_use: bool, home: Option<&std::path::Path>) -> String {
     if windows {
-        return r"C:\DNN".into();
+        return if old_in_use { OLD_WINDOWS_PROJECTS_FOLDER } else { WINDOWS_PROJECTS_FOLDER }.into();
     }
     home.unwrap_or(std::path::Path::new("/")).join("DNN").display().to_string()
 }
@@ -252,15 +268,23 @@ mod tests {
     }
 
     #[test]
-    fn the_projects_folder_is_c_dnn_on_windows_and_in_the_home_folder_elsewhere() {
+    fn the_projects_folder_is_in_inetpub_on_windows_and_in_the_home_folder_elsewhere() {
         use std::path::Path;
-        assert_eq!(projects_folder_for(true, Some(Path::new("/Users/ann"))), r"C:\DNN");
-        let mac = projects_folder_for(false, Some(Path::new("/Users/ann")));
+        assert_eq!(projects_folder_for(true, false, Some(Path::new("/Users/ann"))), r"C:\inetpub\DNN");
+        let mac = projects_folder_for(false, false, Some(Path::new("/Users/ann")));
         assert_eq!(Path::new(&mac), Path::new("/Users/ann/DNN"));
-        assert_eq!(Path::new(&projects_folder_for(false, None)), Path::new("/DNN"));
-        if cfg!(windows) {
-            assert_eq!(default_projects_folder(), r"C:\DNN");
-        }
+        assert_eq!(Path::new(&projects_folder_for(false, false, None)), Path::new("/DNN"));
+    }
+
+    #[test]
+    fn the_old_projects_folder_stays_the_default_while_it_holds_dnn_sites() {
+        assert_eq!(projects_folder_for(true, true, None), r"C:\DNN");
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!holds_a_dnn_site(&dir.path().join("missing")));
+        std::fs::create_dir_all(dir.path().join("shop").join("bin")).unwrap();
+        assert!(!holds_a_dnn_site(dir.path()), "a folder that isn't a DNN site");
+        std::fs::write(dir.path().join("shop").join("bin").join("DotNetNuke.dll"), "").unwrap();
+        assert!(holds_a_dnn_site(dir.path()));
     }
 
     #[test]

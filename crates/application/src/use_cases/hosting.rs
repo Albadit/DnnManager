@@ -43,7 +43,7 @@ impl fmt::Debug for SiteSql {
 /// answers on, and the local SQL Server container.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostingSettings {
-    /// Settings → Projects → folder (`C:\DNN`).
+    /// Settings → Projects → folder (`C:\inetpub\DNN`).
     pub base_directory: PathBuf,
     /// `Documents\DnnManager\backups`.
     pub backups_directory: PathBuf,

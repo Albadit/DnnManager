@@ -360,6 +360,27 @@ enum Stop {
     TooLong,
 }
 
+/// What ASP.NET hashes passwords with when `membership` has no `hashAlgorithmType`, as in DNN 9's web.config
+/// (`SqlMembershipProvider.GetHashAlgorithm` and `Membership.Initialize`): SHA1 - or what `machineKey/@validation`
+/// names, when the provider's `passwordCompatMode` is Framework40 or that is MD5. None: not known.
+fn default_hash_algorithm(compat_mode: Option<&str>, validation: Option<&str>) -> Option<String> {
+    let validation = validation.map_or("HMACSHA256", str::trim);
+    let framework40 = match compat_mode.map(str::trim).filter(|m| !m.is_empty()) {
+        None => false,
+        Some(mode) if mode.eq_ignore_ascii_case("Framework20") => false,
+        Some(mode) if mode.eq_ignore_ascii_case("Framework40") => true,
+        Some(_) => return None,
+    };
+    match validation {
+        "MD5" => Some("MD5".into()),
+        _ if !framework40 => Some("SHA1".into()),
+        // These encrypt: ASP.NET hashes with SHA1 instead.
+        "3DES" | "AES" => Some("SHA1".into()),
+        "SHA1" | "HMACSHA256" | "HMACSHA384" | "HMACSHA512" => Some(validation.into()),
+        _ => None,
+    }
+}
+
 /// The site's `membership` settings from web.config - what decides how DNN stores and checks passwords.
 struct Membership {
     password_format: String,
@@ -394,7 +415,13 @@ impl Membership {
         let non_empty = |v: Option<&str>| v.filter(|v| !v.is_empty()).map(str::to_string);
         Ok(Some(Self {
             password_format: provider.attribute("passwordFormat").unwrap_or("Hashed").to_string(),
-            hash_algorithm: non_empty(membership.attribute("hashAlgorithmType")),
+            hash_algorithm: non_empty(membership.attribute("hashAlgorithmType")).or_else(|| {
+                let machine_key = child(doc.root_element(), "system.web").and_then(|w| child(w, "machineKey"));
+                default_hash_algorithm(
+                    provider.attribute("passwordCompatMode"),
+                    machine_key.and_then(|k| k.attribute("validation")),
+                )
+            }),
             application_name: provider.attribute("applicationName").unwrap_or("DotNetNuke").to_string(),
             min_length: provider
                 .attribute("minRequiredPasswordLength")
@@ -1342,6 +1369,40 @@ mod tests {
             installer.complete(&site, &account, &database(), &cancel).unwrap_err(),
             "DNN didn't create the portal alias shop.dnndev.me."
         );
+    }
+
+    #[test]
+    fn without_a_hash_algorithm_aspnets_default_is_used() {
+        let of = |mode, validation| default_hash_algorithm(mode, validation);
+        for validation in [None, Some("SHA1"), Some("HMACSHA256"), Some("AES"), Some("3DES")] {
+            assert_eq!(of(None, validation).as_deref(), Some("SHA1"), "{validation:?}");
+            assert_eq!(of(Some("Framework20"), validation).as_deref(), Some("SHA1"), "{validation:?}");
+        }
+        assert_eq!(of(None, Some("MD5")).as_deref(), Some("MD5"));
+        assert_eq!(of(Some("Framework40"), None).as_deref(), Some("HMACSHA256"));
+        assert_eq!(of(Some("Framework40"), Some("SHA1")).as_deref(), Some("SHA1"));
+        assert_eq!(of(Some("Framework40"), Some("HMACSHA512")).as_deref(), Some("HMACSHA512"));
+        assert_eq!(of(Some("Framework40"), Some("AES")).as_deref(), Some("SHA1"));
+        assert_eq!(of(Some("Framework40"), Some("alg:Own")), None);
+        assert_eq!(of(Some("Framework50"), Some("SHA1")), None);
+    }
+
+    #[test]
+    fn the_hash_algorithm_is_read_from_a_dnn_9_and_a_dnn_10_web_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("web.config");
+        let read = |attribute: &str| {
+            let text = format!(
+                "<configuration><system.web><machineKey decryption=\"3DES\" validation=\"SHA1\" />\
+                 <membership defaultProvider=\"AspNetSqlMembershipProvider\" userIsOnlineTimeWindow=\"15\"{attribute}><providers><clear />\
+                 <add name=\"AspNetSqlMembershipProvider\" passwordFormat=\"Hashed\" applicationName=\"DotNetNuke\" />\
+                 </providers></membership></system.web></configuration>"
+            );
+            std::fs::write(&config, text).unwrap();
+            Membership::read(&config).unwrap().unwrap().hash_algorithm
+        };
+        assert_eq!(read("").as_deref(), Some("SHA1"));
+        assert_eq!(read(" hashAlgorithmType=\"SHA256\"").as_deref(), Some("SHA256"));
     }
 
     #[test]

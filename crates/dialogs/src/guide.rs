@@ -231,7 +231,7 @@ const BEFORE_YOU_START: GuideStep = GuideStep {
                 item(
                     "GlyphFolder",
                     "Projects folder",
-                    "Where the files of new websites are stored - C:\\DNN unless you choose another. **Settings → Projects**.",
+                    "Where the files of new websites are stored - C:\\inetpub\\DNN unless you choose another. **Settings → Projects**.",
                 ),
                 item(
                     "GlyphKeyboard",
@@ -1592,7 +1592,7 @@ mod tests {
         assert_eq!(GUIDE[4].sections[0].items[3].risk, GuideRisk::Safe);
         assert_eq!(
             GUIDE[1].sections[1].items[0].text,
-            "Where the files of new websites are stored - C:\\DNN unless you choose another. **Settings → Projects**."
+            "Where the files of new websites are stored - C:\\inetpub\\DNN unless you choose another. **Settings → Projects**."
         );
     }
 

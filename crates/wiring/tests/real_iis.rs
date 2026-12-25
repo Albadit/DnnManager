@@ -55,6 +55,10 @@ struct Output {
 impl Reporter for Output {
     fn step(&mut self, title: &str) {
         println!("  == {title}");
+        // Cancelled on purpose: what counts from here is whether everything is put back.
+        if self.cancel_at.is_some() && title == "Undo" {
+            self.problems.clear();
+        }
         if let Some((stage, token)) = &self.cancel_at
             && title.contains(stage)
         {
@@ -417,10 +421,17 @@ fn edits(pc: &mut Pc) {
     pc.check(&format!("DNN knows the new host name ({aliases:?})"), aliases.contains("zz-dnnm-extra.dnndev.me"));
     pc.answers("zz-dnnm-extra.dnndev.me");
 
-    let hash = |pc: &Pc| {
-        pc.sql(ONE, "SELECT m.Password FROM aspnet_Membership m JOIN aspnet_Users u ON u.UserId = m.UserId WHERE u.UserName = 'host'")
+    let stored = |pc: &Pc| {
+        pc.sql(ONE, "SELECT m.Password + ' ' + m.PasswordSalt FROM aspnet_Membership m JOIN aspnet_Users u ON u.UserId = m.UserId WHERE u.UserName = 'host'")
     };
-    let old = hash(pc);
+    // DNN itself stored this one: the algorithm has to be DNN's, or the new password wouldn't sign in.
+    let is_hash_of = |stored: &str, password: &str| {
+        stored.split_once(' ').is_some_and(|(hash, salt)| {
+            dnnm_sql::membership::hash(password, salt, "SHA1").is_ok_and(|expected| expected == hash)
+        })
+    };
+    let old = stored(pc);
+    pc.check("DNN 9.13.9 stores its passwords as SHA1", is_hash_of(&old, HOST_PASSWORD));
     let accounts = dnnm_wiring::change_host_password::host_accounts(&folder, &pc.services.settings);
     pc.check(&format!("the host account is listed ({accounts:?})"), accounts.is_ok_and(|a| a == ["host"]));
     let request = HostPasswordRequest {
@@ -430,8 +441,8 @@ fn edits(pc: &mut Pc) {
         new_password: "Zz-Dnnm-2nd!pass".into(),
     };
     pc.finish("Change host password", |s, op| dnnm_wiring::change_host_password::change_host_password(s, request, op));
-    let new = hash(pc);
-    pc.check("the password in the database is another one", !old.is_empty() && !new.is_empty() && old != new);
+    let new = stored(pc);
+    pc.check("the new password is stored as DNN stores it", old != new && is_hash_of(&new, "Zz-Dnnm-2nd!pass"));
 
     let request = ClearSiteCacheRequest { site: ONE.into(), directory: folder.clone() };
     pc.finish("Clear cache", |s, op| dnnm_wiring::clear_site_cache::clear_site_cache(s, request, op));

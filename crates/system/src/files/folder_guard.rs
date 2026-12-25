@@ -1,4 +1,4 @@
-//! Keeps the projects folder (`C:\DNN`) to SYSTEM, Administrators and you. A folder made at the root of C: inherits
+//! Keeps the projects folder (`C:\inetpub\DNN`) to SYSTEM, Administrators and you. A folder made at the root of C: inherits
 //! "Authenticated Users: Modify" - every account on the PC could read each site's web.config (its database password)
 //! and change its bin folder. Each site's folder keeps the rights DNN Manager gives IIS on it and no more: what older
 //! versions gave (Full control for IIS_IUSRS, IUSR and the app pool) is lowered. The caller runs [`secure`] in the
@@ -138,7 +138,7 @@ fn secure_checked(folder: &str) -> std::io::Result<bool> {
     }
     let me = current_user_sid().ok_or_else(|| std::io::Error::other("the signed-in user can't be read"))?;
     let Ok(meta) = std::fs::symlink_metadata(&full_path) else {
-        std::fs::create_dir_all(full_path.parent().unwrap_or(&full_path))?;
+        create_parents(&full_path, &me)?;
         let _ = rules(&me).create_dir(&full_path);
         // Made by another program in between, it would have been kept as it was: only ours counts.
         let meta = std::fs::symlink_metadata(&full_path)?;
@@ -167,6 +167,24 @@ fn secure_checked(folder: &str) -> std::io::Result<bool> {
     }
     tighten_sites(&full_path);
     Ok(true)
+}
+
+/// Makes the folders above `folder` that aren't there yet (`C:\inetpub` on a PC without IIS). Other accounts may read
+/// them, as they may IIS's own `C:\inetpub`, but not change them: whoever can rename the folder above the projects
+/// folder can put another one in its place.
+fn create_parents(folder: &Path, me: &str) -> std::io::Result<()> {
+    let missing: Vec<&Path> =
+        folder.ancestors().skip(1).take_while(|f| std::fs::symlink_metadata(f).is_err()).collect();
+    for parent in missing.into_iter().rev() {
+        parent_rules(me).create_dir(parent)?;
+    }
+    Ok(())
+}
+
+fn parent_rules(me: &str) -> Security {
+    let mut rules = rules(me);
+    rules.aces.push(Ace::allow(sids::USERS, rights::READ_AND_EXECUTE));
+    rules
 }
 
 fn tighten_sites(projects: &Path) {
@@ -365,6 +383,24 @@ mod tests {
         let kept = secure(&projects.display().to_string());
         assert!(kept);
         assert!(!lets_everyone_in(&Security::read(&projects).unwrap()));
+    }
+
+    #[test]
+    fn folders_made_above_it_can_be_read_but_not_changed_by_everyone() {
+        let dir = tempfile::tempdir().unwrap();
+        let projects = dir.path().join("inetpub").join("sites").join("DNN");
+        assert!(secure(&projects.display().to_string()));
+        assert!(!lets_everyone_in(&Security::read(&projects).unwrap()));
+        for parent in [dir.path().join("inetpub"), dir.path().join("inetpub").join("sites")] {
+            let everyone: Vec<u32> = Security::read(&parent)
+                .unwrap()
+                .aces
+                .iter()
+                .filter(|a| a.allow && EVERYONE.contains(&a.sid.as_str()))
+                .map(|a| a.mask)
+                .collect();
+            assert_eq!(everyone, [rights::READ_AND_EXECUTE], "{}", parent.display());
+        }
     }
 
     #[test]

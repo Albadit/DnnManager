@@ -5,7 +5,7 @@ How DNN Manager is tested. What was tried in the running app, and what wasn't, i
 ## Automated tests
 
 ```powershell
-cargo test --workspace        # 1011 tests (12 ignored), a few seconds once built
+cargo test --workspace        # 1016 tests (12 ignored), a few seconds once built
 cargo clippy --workspace --all-targets
 ```
 
@@ -15,11 +15,11 @@ are run by hand.
 
 | Crate | Tests | What they hold |
 |---|---|---|
-| `dnnm-application` | 233 | The use cases against stand-in traits: their steps in order, messages word for word, undo last-first on a failure or a cancel, Keep, the questions they ask; settings rows and defaults; row texts; Source Control against an in-memory project and server that loses its connection, refuses a path or changes behind the comparison; 20 000 files compared within a time limit |
+| `dnnm-application` | 234 | The use cases against stand-in traits: their steps in order, messages word for word, undo last-first on a failure or a cancel, Keep, the questions they ask; settings rows and defaults; row texts; Source Control against an in-memory project and server that loses its connection, refuses a path or changes behind the comparison; 20 000 files compared within a time limit |
 | `dnnm-dialogs` | 122 | The dialogs' and pages' rules as pure functions: settings validation and categories, shortcuts (each OS's text, macOS's ⌘ defaults), the upgrade path file, the setup page's checks, Source Control's list and environment form, Markdown, the guide and tour stops, release notes between versions |
-| `dnnm-dnn` | 106 (2 ignored) | DNN packages and releases, the installer's web.config edits, upgrade path and plan |
-| `dnnm-system` | 80 (1 ignored) | Hosts file, ACLs, secrets (AES-256-GCM with stand-in keys, reading old DPAPI values), sign-in task arguments, updates and the update helper's plan, single instance |
-| `dnnm-sql` | 73 (3 ignored) | Connection strings, LocalDB, SQL texts, docker-compose, the provisioner's checks; with `DNNM_SQL_ALIAS_TEST` set, portal aliases on a real SQL Server (below) |
+| `dnnm-dnn` | 108 (2 ignored) | DNN packages and releases, the installer's web.config edits, upgrade path and plan |
+| `dnnm-system` | 81 (1 ignored) | Hosts file, ACLs, secrets (AES-256-GCM with stand-in keys, reading old DPAPI values), sign-in task arguments, updates and the update helper's plan, single instance |
+| `dnnm-sql` | 74 (3 ignored) | Connection strings, LocalDB, SQL texts, docker-compose, the provisioner's checks; with `DNNM_SQL_ALIAS_TEST` set, portal aliases on a real SQL Server (below) |
 | `dnnm-wiring` | 72 (1 ignored) | The real adapters in temporary folders: zip round trips, web.config rewrites, backups and their clean-up, setup drafts, clean-up of the app's data; `architecture.rs`: each crate uses only the layers below it; with `DNNM_REAL_IIS` set, every project operation on real IIS and SQL Server (below) |
 | `dnnm-infrastructure` | 94 | appcmd's XML and errors, web.config, which program may be started (`machine_path.rs`) and who may change it (`trust.rs`), SQL Server addresses, `dnnmanager.db` (its schema, changed rows only), Source Control's folder scan, writes and tables, Windows calls, the status bar's memory / processor / disk (read for real on the OS the tests run on) |
 | `dnnm-logs` | 44 (1 ignored) | Log catalogs, the daily file, the run log, Find |

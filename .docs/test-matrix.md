@@ -52,7 +52,7 @@ again. **Blocked**: not tried, with the reason.
 | Remove, Clear cache | With the stand-in | Refused, says why | Pass |
 | Details | Five tabs, More, a database that doesn't answer | Facts; the error in words | Pass |
 | Rename, Clone, Upgrade, Host names, App pool, Connection, Export | Open, wrong values, Esc | Checked before OK; whole error readable | Fixed (14, 15) |
-| Change host password | Needs a database that answers | - | Blocked: only the refusal was seen |
+| Change host password | Needs a database that answers | - | Blocked: only the refusal was seen; done on [real IIS](#real-iis-and-sql-server) |
 
 ## New project
 
@@ -90,7 +90,7 @@ again. **Blocked**: not tried, with the reason.
 
 ## Findings
 
-All fixed, but 34 is still to be confirmed on real IIS. "Test" names what fails when it comes back; "seen" means it was only tried again in the window.
+All fixed; 34 has not come back, but no run showed its fix at work. 35 to 37 are from the runs on real IIS. "Test" names what fails when it comes back; "seen" means it was only tried again in the window.
 
 | # | Finding | Cause | Checked by |
 |---|---|---|---|
@@ -127,25 +127,32 @@ All fixed, but 34 is still to be confirmed on real IIS. "Test" names what fails 
 | 31 | Troubleshoot's check box labels wrapped a letter a line, from this run's own change | A label with no width of its own in nested columns | `dialog` test |
 | 32 | Restore: a site that couldn't be stopped stayed offline, with the imported database left beside its own | An early return past the clean-up | `restore_backup` test |
 | 33 | Rename: a database in the container couldn't be renamed, and the undo then failed too | Done as the site's own login, which SQL Server doesn't let rename one | `rename_project` tests |
-| 34 | A worker process running as another account couldn't be ended (seen with NetworkService) | Probably the administrator's debug privilege, which was off | not yet: needs another run on real IIS |
+| 34 | A worker process running as another account couldn't be ended (seen with NetworkService) | Probably the administrator's debug privilege, which was off | Restore and Rename passed on real IIS with the pool as NetworkService; whether a process had to be ended isn't known |
+| 35 | Back up, Export for deployment and Upgrade DNN stopped at the database on a PC with only a newer .NET | SqlPackage is built for .NET 10 and wasn't allowed to start on .NET 11 | `sqlpackage` test, real IIS |
+| 36 | Change host password was refused on a new DNN 9.13.9 site | Its web.config has no `hashAlgorithmType`; ASP.NET then uses SHA1 | `installer` tests, real IIS |
+| 37 | `real_iis.rs` called a cancelled clone "not all undone" | It counted a warning from before the undo | real IIS |
 
 ## Real IIS and SQL Server
 
-One run of `real_iis.rs` ([testing.md](testing.md)), before the fixes of 32 to 34. DNN 9.13.9's own installation failed
-in it (its data script, then "Error creating Profile Definitions"), for a reason not known yet, so whatever needs a
-working DNN says nothing. **It hasn't been run again since.**
+`real_iis.rs` ([testing.md](testing.md)) on 25 December 2026: **96 checks passed, none failed**, in 20 minutes. Windows
+11, .NET 11, SQL Server 2022 in a container, the projects in a folder in `C:\inetpub`. IIS had DNN Manager's features
+but the four it lists for .NET 3.5, Basic Authentication and Hostable Web Core. An earlier run that day failed 13 checks:
+findings 35 to 37.
 
 | Tried | Result |
 |---|---|
-| New project: over an existing one, with a wrong SQL login | Pass: refused, nothing changed or left behind |
-| Stop, Start, Restart; Details; Edit app pool; Clear cache | Pass |
-| Back up; Import; Change connection writes web.config | Pass |
-| Clone cancelled while it copies | Pass: all undone |
-| Upgrade that fails | Pass: put back to 9.13.9 |
+| New project: DNN 9.13.9 installed; over an existing one; with a wrong SQL login | Pass: it answers; refused, nothing changed or left behind |
+| Stop, Start, Restart; Details; Edit app pool; Edit host names; Clear cache | Pass |
+| Change host password | Pass: stored the way DNN stored its own |
+| Change connection, to a wrong password and back | Pass: warned about, then the site answers |
+| Back up, Restore | Pass: files and database as in the backup |
+| Clone; Export for deployment; Import; Rename | Pass: each site answers, with a database of its own |
+| Clone cancelled while it copies, and at web.config | Pass: all undone |
+| Upgrade DNN 9.13.9 to 10.4.1 | Pass: the site answers and keeps its data. DNN logs an IOException for `installBlocker.lock`, a known issue of its own |
 | Remove, one and several | Pass: no site, folder, database or login left |
-| The PC's other sites, IIS configuration and hosts file | Pass: unchanged |
-| Restore, Rename | Failed: findings 32 to 34 |
-| New project to a working DNN; pages answering; portal aliases; Change host password; Export for deployment; an upgrade that succeeds | Blocked by the failed installation |
+| The PC's other sites and hosts file | Pass: unchanged |
+
+An upgrade that fails was put back to 9.13.9 in a run before 2.0.5's fixes 32 to 34; this one had none that failed.
 
 ## Not tried
 

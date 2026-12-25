@@ -23,7 +23,10 @@ pub const PINNED_VERSION: &str = "170.5.96";
 const INSTALL_HINT: &str = "SqlPackage was not found. Install the .NET SDK for all users and try again - DNN Manager then installs SqlPackage itself.";
 
 // The .NET build of SqlPackage can't resolve a collation's custom-locale LCID with ICU: Windows' NLS instead.
-const SQLPACKAGE_ENV: (&str, &str) = ("DOTNET_SYSTEM_GLOBALIZATION_USENLS", "true");
+const USE_NLS: (&str, &str) = ("DOTNET_SYSTEM_GLOBALIZATION_USENLS", "true");
+
+// SqlPackage is built for one .NET version and doesn't start with only a newer one installed: that one is then used.
+const ROLL_FORWARD: (&str, &str) = ("DOTNET_ROLL_FORWARD", "Major");
 
 /// Finds the SqlPackage executable: DNN Manager's own tools folder, then a copy on the computer's PATH that only
 /// administrators can change. Never one of the user's own (a global .NET tool in ~/.dotnet/tools).
@@ -106,10 +109,14 @@ fn normalize_server(server: &str) -> String {
     if s.len() >= 4 && s[..4].eq_ignore_ascii_case("tcp:") { s[4..].to_string() } else { s.to_string() }
 }
 
+fn sqlpackage_run<'a>(exe: &'a str, args: &[&str]) -> Run<'a> {
+    Run::new(exe, args).env(USE_NLS.0, USE_NLS.1).env(ROLL_FORWARD.0, ROLL_FORWARD.1)
+}
+
 fn run_sqlpackage(exe: &Path, args: &[String], cancel: &CancelToken) -> Result<crate::programs::ProcessResult, String> {
     let exe = exe.display().to_string();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    Run::new(&exe, &args).env(SQLPACKAGE_ENV.0, SQLPACKAGE_ENV.1).cancel(cancel).run()
+    sqlpackage_run(&exe, &args).cancel(cancel).run()
 }
 
 /// Exports `source` to `bacpac_path` on this PC.
@@ -468,6 +475,13 @@ fn tail(err: &str, out: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sqlpackage_starts_with_only_a_newer_dotnet_installed() {
+        let run = sqlpackage_run("sqlpackage.exe", &["/Version"]);
+        assert!(run.env.contains(&("DOTNET_ROLL_FORWARD".into(), "Major".into())));
+        assert!(run.env.contains(&("DOTNET_SYSTEM_GLOBALIZATION_USENLS".into(), "true".into())));
+    }
 
     // As SqlPackage 170 wrote it, importing a .bacpac of an Azure SQL database into the local SQL container.
     const CONTAINED_OUTPUT: &str = "*** Error importing database:Could not import package.\r\n\
