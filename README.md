@@ -32,7 +32,21 @@ cargo build -p dnnmanager      # target\debug\DnnManager.exe
 cargo test --workspace         # no IIS, SQL Server or administrator rights needed
 ```
 
-Prerequisites, running against a stand-in IIS and the project's layout: [.docs/development.md](.docs/development.md).
+Prerequisites and running against a stand-in IIS: [.docs/development.md](.docs/development.md).
+
+## Structure
+
+```text
+crates/      the program: the window is crates/app, every other crate is a library it uses
+assets/      the program's icons and the MSI's template
+vendor/      third-party crates with a local fix
+scripts/     packaging, releasing, versions, Linux build dependencies
+.docs/       documentation and release notes
+.github/     CI and the release workflow
+```
+
+What each crate holds and which may use which: [.docs/architecture.md](.docs/architecture.md#five-layers). Where new
+code goes: [.docs/development.md](.docs/development.md#where-code-goes).
 
 ## Documentation
 
