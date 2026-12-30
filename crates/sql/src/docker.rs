@@ -58,6 +58,24 @@ pub fn published_on(docker: &DockerOptions, ipv6: bool) -> Vec<String> {
     if ipv6 { vec![format!("127.0.0.1:{port}"), format!("[::1]:{port}")] } else { vec![format!("127.0.0.1:{port}")] }
 }
 
+/// Why SQL Server won't take `password` for sa on a new data volume (its password policy) - or None when it will. It
+/// says so only in the container's log, and stops: Docker then restarts it for ever.
+pub fn sa_password_problem(password: &str) -> Option<&'static str> {
+    let kinds = [
+        password.chars().any(char::is_uppercase),
+        password.chars().any(char::is_lowercase),
+        password.chars().any(|c| c.is_ascii_digit()),
+        password.chars().any(|c| !c.is_alphanumeric()),
+    ];
+    if password.chars().count() < 8 {
+        Some("it needs at least 8 characters")
+    } else if kinds.into_iter().filter(|k| *k).count() < 3 {
+        Some("it needs three of these four: uppercase letters, lowercase letters, digits and symbols")
+    } else {
+        None
+    }
+}
+
 fn os_supports_ipv6() -> bool {
     std::net::UdpSocket::bind("[::1]:0").is_ok()
 }
@@ -163,6 +181,12 @@ pub fn up(docker: &DockerOptions, reporter: &mut dyn Reporter, cancel: &CancelTo
             "The data volume '{}' exists already - its databases are kept, and its sa password is the one it was made with.",
             docker.volume_name
         ));
+    } else if let Some(problem) = sa_password_problem(&docker.sa_password) {
+        // Only for a new volume: one that exists has its password already, whatever it is.
+        return Err(format!(
+            "SQL Server won't take the sa password in Settings → Database server: {problem}. Change it there and Save, \
+             then Set up docker-compose again."
+        ));
     }
 
     reporter.info("Running docker compose up -d with the settings (the first run downloads the SQL Server image)…");
@@ -198,6 +222,45 @@ pub fn up(docker: &DockerOptions, reporter: &mut dyn Reporter, cancel: &CancelTo
     }
     let error = r.stderr.trim();
     Err(format!("docker compose up failed: {}", if error.is_empty() { r.stdout.trim() } else { error }))
+}
+
+/// Restarts after which a container that keeps stopping is given up on.
+const MAX_RESTARTS: u32 = 3;
+
+/// Why SQL Server in `container` won't come up, however long it is waited for: it stops and Docker keeps restarting
+/// it. None while it may still get ready - and when Docker can't say.
+pub fn startup_failure(container: &str, cancel: &CancelToken) -> Option<String> {
+    let ask = |args: &[&str]| {
+        let r = Run::new("docker", args).cancel(cancel).timeout(Duration::from_secs(30)).run().ok()?;
+        r.success().then_some(r)
+    };
+    let state = ask(&["inspect", "--type", "container", "-f", "{{.State.Status}}|{{.RestartCount}}", container])?;
+    let (status, restarts) = state.stdout.trim().split_once('|')?;
+    if status != "restarting" {
+        return None;
+    }
+    let logs = ask(&["logs", "--tail", "100", container])?;
+    failure_in(container, restarts.parse().ok()?, &format!("{}\n{}", logs.stderr, logs.stdout))
+}
+
+/// [`startup_failure`] of a restarting container, from its restarts and the end of its log.
+fn failure_in(container: &str, restarts: u32, log: &str) -> Option<String> {
+    const REFUSED: &str = "Unable to set system administrator password:";
+    if let Some((_, why)) = log.lines().rev().find_map(|l| l.split_once(REFUSED)) {
+        return Some(format!(
+            "SQL Server won't take the sa password in Settings → Database server: {}. Change it there and Save, then \
+             Set up docker-compose again.",
+            why.trim().trim_end_matches('.')
+        ));
+    }
+    if restarts < MAX_RESTARTS {
+        return None;
+    }
+    let last = log.lines().rev().map(str::trim).find(|l| !l.is_empty()).unwrap_or("(its log is empty)");
+    Some(format!(
+        "SQL Server in the container '{container}' keeps stopping, so it was not waited for any longer. The last line of \
+         its log: {last} - see the rest with: docker logs {container}"
+    ))
 }
 
 /// A container made under the old compose project name would block the new project: removed, so compose makes it
@@ -321,6 +384,36 @@ mod tests {
         let docker = DockerOptions { sa_password: "Pa$$\"w\\rd".into(), ..Default::default() };
         assert!(!render(&docker).contains("Pa$$"));
         assert!(build(&docker, true, false).contains(r#"MSSQL_SA_PASSWORD: "Pa$$$$\"w\\rd""#));
+    }
+
+    #[test]
+    fn an_sa_password_sql_server_would_refuse_is_found() {
+        for (password, taken) in [
+            ("", false),
+            ("Ab1!xyz", false),
+            ("Ab1!xyzw", true),
+            ("abcdefgh1", false),
+            ("Abcdefgh1", true),
+            ("abcdefg-1", true),
+            ("ABCDEFGH", false),
+        ] {
+            assert_eq!(sa_password_problem(password).is_none(), taken, "{password}");
+        }
+    }
+
+    #[test]
+    fn a_container_that_keeps_stopping_says_why() {
+        // As SQL Server 2022 CU27 logs it.
+        let log = "2026-12-30 12:37:47.68 spid46s     ERROR: Unable to set system administrator password: Password \
+                   validation failed. The password must be at least 8 characters..\n\
+                   2026-12-30 12:37:47.68 spid46s     An error occurred during server setup.\n";
+        assert_eq!(
+            failure_in("sql", 1, log).unwrap(),
+            "SQL Server won't take the sa password in Settings → Database server: Password validation failed. The \
+             password must be at least 8 characters. Change it there and Save, then Set up docker-compose again."
+        );
+        assert_eq!(failure_in("sql", 2, "out of memory\n"), None, "it may still get ready");
+        assert!(failure_in("sql", 3, "x\nout of memory\n\n").unwrap().contains("its log: out of memory - see"));
     }
 
     #[test]

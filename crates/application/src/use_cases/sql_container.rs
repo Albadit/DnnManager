@@ -49,6 +49,8 @@ pub trait SqlContainer: Send + Sync {
     fn up(&self, sa_password: &str, report: &mut dyn Reporter, cancel: &CancelToken) -> Result<(), String>;
     /// Signs in to [master] at `server` as sa with `password` (5 s to connect); describes the server.
     fn test_sa(&self, server: &str, password: &str, cancel: &CancelToken) -> Result<String, String>;
+    /// Why SQL Server won't come up however long it is waited for (the container keeps stopping) - None while it may.
+    fn startup_failure(&self, cancel: &CancelToken) -> Option<String>;
     /// Time since an arbitrary start.
     fn elapsed(&self) -> Duration;
     /// Waits, ending early with `Err("Cancelled.")` on a cancel.
@@ -155,6 +157,11 @@ fn up_and_wait(
                 return (Ok(()), Some(LEGACY_SA_PASSWORD));
             }
         }
+        if !is_login_failure(last_error.as_deref())
+            && let Some(failure) = deps.container.startup_failure(&op.cancel)
+        {
+            return (Err(failure), None);
+        }
         let waited = deps.container.elapsed() - started;
         if waited - last_progress >= PROGRESS_EVERY {
             last_progress = waited;
@@ -202,13 +209,21 @@ mod tests {
         takes: Option<&'static str>,
         ready_after: Duration,
         up_error: Option<String>,
+        startup_failure: Option<String>,
         now: Mutex<Duration>,
         calls: Mutex<Vec<String>>,
     }
 
     impl FakeContainer {
         fn new(takes: Option<&'static str>, ready_after: Duration) -> Self {
-            Self { takes, ready_after, up_error: None, now: Mutex::default(), calls: Mutex::default() }
+            Self {
+                takes,
+                ready_after,
+                up_error: None,
+                startup_failure: None,
+                now: Mutex::default(),
+                calls: Mutex::default(),
+            }
         }
     }
 
@@ -226,6 +241,9 @@ mod tests {
             } else {
                 Err("Login failed for user 'sa'.".into())
             }
+        }
+        fn startup_failure(&self, _: &CancelToken) -> Option<String> {
+            self.startup_failure.clone()
         }
         fn elapsed(&self) -> Duration {
             *self.now.lock().unwrap()
@@ -331,6 +349,16 @@ mod tests {
         let (outcome, lines) = set_up(&deps, None);
         assert_eq!(outcome, Outcome::Failed("docker compose up failed: no space".into()));
         assert_eq!(lines, vec!["## Starting the SQL Server container", "! docker compose up failed: no space"]);
+    }
+
+    #[test]
+    fn a_container_that_keeps_stopping_is_not_waited_for() {
+        let mut container = FakeContainer::new(None, Duration::from_secs(3600));
+        container.startup_failure = Some("SQL Server won't take the sa password".into());
+        let (deps, container) = deps(container);
+        let (outcome, _) = set_up(&deps, None);
+        assert_eq!(outcome, Outcome::Failed("SQL Server won't take the sa password".into()));
+        assert_eq!(container.elapsed(), Duration::ZERO);
     }
 
     #[test]

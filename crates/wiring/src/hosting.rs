@@ -313,6 +313,9 @@ impl SqlContainer for Compose {
             Some(cancel),
         )
     }
+    fn startup_failure(&self, cancel: &CancelToken) -> Option<String> {
+        dnnm_sql::docker::startup_failure(&self.docker.container_name, cancel)
+    }
     fn elapsed(&self) -> Duration {
         self.started.elapsed()
     }

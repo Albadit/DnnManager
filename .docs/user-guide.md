@@ -31,7 +31,8 @@ yourself.
 
 - **IIS** with ASP.NET 4.x. **Settings → IIS** lists the Windows features DNN needs and **Set up IIS** turns them on.
 - **SQL Server** for the sites' databases: the Docker container DNN Manager sets up (**Settings → Docker container**,
-  needs Docker Desktop), or a SQL Server you already have (**Settings → Database server**, then **Test**).
+  needs Docker Desktop), or a SQL Server you already have (**Settings → Database server**, then **Test**). The
+  container's sa password needs at least 8 characters, with three of: uppercase, lowercase, digits, symbols.
 - **Administrator rights**: IIS's configuration can only be read and changed by an administrator, so DNN Manager asks
   for them (the UAC prompt) when it starts.
 
