@@ -19,6 +19,7 @@ struct FakeSystem {
     existing: Mutex<Vec<String>>,
     unreachable: bool,
     records: Mutex<Vec<ProjectRecord>>,
+    volumes: Mutex<Vec<String>>,
 }
 
 impl FakeSystem {
@@ -30,6 +31,7 @@ impl FakeSystem {
             existing: Mutex::new(vec![]),
             unreachable: false,
             records: Mutex::new(vec![]),
+            volumes: Mutex::new(vec![]),
         }
     }
 
@@ -45,12 +47,31 @@ impl FakeSystem {
 }
 
 impl SetupSystem for FakeSystem {
-    fn project(&self, name: &str) -> DnnProject {
+    /// On oxiis in the test's folder as well: Docker's storage isn't for tests.
+    fn project(&self, name: &str, _: WebServer) -> DnnProject {
         DnnProject {
             name: name.into(),
             project_directory: self.root.join(name),
             backup_directory: self.root.join("backups").join(name),
         }
+    }
+    fn check_oxiis(&self, port: u16, _: &CancelToken) -> Result<(), String> {
+        self.call(&format!("oxiis {port}"))
+    }
+    fn oxiis_storage_exists(&self, site: &str, _: &CancelToken) -> Result<bool, String> {
+        self.call(&format!("volume? {site}"))?;
+        Ok(self.volumes.lock().unwrap().iter().any(|v| v == site))
+    }
+    fn create_oxiis_storage(&self, site: &str, _: &CancelToken) -> Result<(), String> {
+        self.volumes.lock().unwrap().push(site.into());
+        self.call(&format!("volume+ {site}"))
+    }
+    fn remove_oxiis_storage(&self, site: &str, _: &CancelToken) -> Result<(), String> {
+        self.volumes.lock().unwrap().retain(|v| v != site);
+        self.call(&format!("volume- {site}"))
+    }
+    fn server_for_oxiis(&self, server: &str) -> String {
+        server.replace("localhost", "host.docker.internal")
     }
     fn account_problems(&self, account: &DnnAccount) -> Vec<String> {
         if account.password.len() < 7 { vec!["The password needs at least 7 characters.".into()] } else { vec![] }
@@ -192,6 +213,7 @@ fn request(mode: InstallMode) -> SetupProjectRequest {
         version: Some("v10.0.1".into()),
         host_name: Some("shop.dnndev.me".into()),
         port: Some(8080),
+        web_server: WebServer::Iis,
         install_mode: mode,
         account: (mode == InstallMode::Automatic).then(account),
         database: None,
@@ -435,11 +457,96 @@ fn an_address_another_site_has_stops_the_setup_before_the_download() {
     assert_eq!(
         run.outcome,
         Outcome::Failed(
-            "http://shop.dnndev.me:8080 is already the address of the IIS site 'other' - choose another host name or port."
+            "http://shop.dnndev.me:8080 is already the address of the site 'other' - choose another host name or port."
                 .into()
         )
     );
     assert!(!system.calls().iter().any(|c| c.starts_with("download")));
+}
+
+fn on_oxiis(mode: InstallMode) -> SetupProjectRequest {
+    SetupProjectRequest { web_server: WebServer::Oxiis, port: Some(8090), ..request(mode) }
+}
+
+#[test]
+fn a_site_on_oxiis_gets_a_volume_and_a_container_instead_of_iis() {
+    let dir = tempfile::tempdir().unwrap();
+    let system = Arc::new(FakeSystem::new(dir.path()));
+    let iis = Arc::new(FakeIis::running());
+    let run = run_setup(&system, &iis, &on_oxiis(InstallMode::Automatic), Answer::yes());
+    assert_eq!(run.outcome, Outcome::Finished, "{:#?}", run.lines);
+    let calls = system.calls();
+    assert!(!calls.contains(&"features".to_string()), "IIS isn't asked for: {calls:?}");
+    let at = |call: &str| calls.iter().position(|c| c == call).unwrap_or_else(|| panic!("{call} in {calls:?}"));
+    assert!(at("oxiis 8090") < at("volume? shop") && at("volume+ shop") < at("download 10.0.1"));
+    assert!(iis.calls.lock().unwrap().contains(&"create shop.dnndev.me:8090 shop".to_string()));
+    let steps: Vec<&str> = run.lines.iter().filter_map(|l| l.strip_prefix("## ")).collect();
+    assert!(steps.contains(&"Checking oxiis") && steps.contains(&"Creating oxiis container"), "{steps:?}");
+    assert!(!steps.iter().any(|s| s.contains("IIS")), "{steps:?}");
+}
+
+#[test]
+fn a_failed_set_up_on_oxiis_takes_its_volume_away_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let system = Arc::new(FakeSystem { fail: vec!["webconfig"], ..FakeSystem::new(dir.path()) });
+    let iis = Arc::new(FakeIis::running());
+    let run = run_setup(&system, &iis, &on_oxiis(InstallMode::Automatic), Answer::yes());
+    assert!(matches!(run.outcome, Outcome::Failed(_)));
+    assert_eq!(run.lines.last().unwrap(), "ok Delete the Docker volume dnnmanager-oxiis-shop");
+    assert!(system.volumes.lock().unwrap().is_empty());
+}
+
+#[test]
+fn what_stops_a_site_on_oxiis_before_anything_is_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let iis = Arc::new(FakeIis::running());
+    let failed = |system: &Arc<FakeSystem>, iis: &Arc<FakeIis>, request: &SetupProjectRequest| {
+        let run = run_setup(system, iis, request, Answer::yes());
+        assert!(!system.calls().iter().any(|c| c.starts_with("volume+") || c.starts_with("download")));
+        match run.outcome {
+            Outcome::Failed(e) => e,
+            other => panic!("{other:?}"),
+        }
+    };
+
+    let system = Arc::new(FakeSystem::new(dir.path()));
+    let mut local_db = on_oxiis(InstallMode::Automatic);
+    local_db.database =
+        Some(DatabaseConnection::windows(DatabaseKind::LocalDbFile, r"(LocalDB)\MSSQLLocalDB", "Database.mdf"));
+    assert!(failed(&system, &iis, &local_db).contains("can't use LocalDB"));
+    let mut windows = on_oxiis(InstallMode::Manual);
+    windows.database = Some(DatabaseConnection::windows(DatabaseKind::SqlServer, "localhost,1433", "shop"));
+    assert!(failed(&system, &iis, &windows).contains("can't use Windows authentication"));
+
+    let without_docker = Arc::new(FakeSystem { fail: vec!["oxiis"], ..FakeSystem::new(dir.path()) });
+    assert_eq!(failed(&without_docker, &iis, &on_oxiis(InstallMode::Automatic)), "oxiis broke");
+
+    // Files of an earlier site are never set up over - nor deleted by the undo.
+    system.volumes.lock().unwrap().push("shop".into());
+    assert!(failed(&system, &iis, &on_oxiis(InstallMode::Automatic)).contains("dnnmanager-oxiis-shop"));
+    assert_eq!(*system.volumes.lock().unwrap(), vec!["shop"]);
+}
+
+#[test]
+fn a_site_on_oxiis_has_its_port_to_itself() {
+    let site = |folder: &str, port: u16| IisSiteRuntime {
+        id: 1,
+        state: "Stopped".into(),
+        app_pool: String::new(),
+        app_pool_state: None,
+        worker_process_ids: vec![],
+        bindings: vec![IisBinding::parse("http", &format!("*:{port}:other.me"), false)],
+        physical_path: folder.into(),
+    };
+    let iis = site(r"C:\DNN\other", 8080);
+    let oxiis = site(crate::web_server::oxiis_site_folder("other").to_str().unwrap(), 8090);
+    let problem = |s, server, port, name| port_problem([("other", s)], server, port, name);
+    assert_eq!(problem(&iis, WebServer::Iis, 8080, "shop"), None, "IIS's sites share a port by host name");
+    assert!(problem(&iis, WebServer::Oxiis, 8080, "shop").unwrap().contains("Port 8080 is used by the site 'other'"));
+    assert!(problem(&oxiis, WebServer::Iis, 8090, "shop").is_some());
+    assert!(problem(&oxiis, WebServer::Oxiis, 8090, "shop").is_some());
+    assert_eq!(problem(&oxiis, WebServer::Oxiis, 8090, "Other"), None, "itself");
+    assert_eq!(problem(&oxiis, WebServer::Oxiis, 8091, "shop"), None);
 }
 
 #[test]

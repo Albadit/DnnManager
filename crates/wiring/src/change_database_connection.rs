@@ -13,6 +13,7 @@ use dnnm_application::use_cases::database_connection::{
     CheckOutcome, ConnectionDefaults, DatabaseCheck, DatabaseCheckReport, DatabaseConnection, DatabaseKind,
     SqlAuthentication,
 };
+use dnnm_application::web_server::needs_iis;
 use dnnm_infrastructure::web_config::{self, has_link, is_inside, load_site_xml, normalize};
 use dnnm_sql::provisioner::DatabaseProvisioner;
 
@@ -38,6 +39,7 @@ pub fn change_database_connection(
     request: ChangeConnectionRequest,
     op: &mut Operation,
 ) -> Result<(), String> {
+    needs_iis(&request.directory, "Change connection")?;
     use_case::change_database_connection(services.iis.as_ref(), &SqlConnectionChanger, &request, op)
 }
 

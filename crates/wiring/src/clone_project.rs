@@ -10,6 +10,7 @@ use std::path::Path;
 
 use dnnm_application::operation::Operation;
 use dnnm_application::use_cases::clone_project::{self as use_case, CloneRequest};
+use dnnm_application::web_server::needs_iis;
 use dnnm_domain::validate_project_name;
 
 use crate::Services;
@@ -73,6 +74,7 @@ pub fn clone_request(source_directory: &Path, target: &str) -> CloneRequest {
 
 /// Runs Clone (`CloneProjectUseCase`).
 pub fn clone_project(services: &Services, request: CloneRequest, op: &mut Operation) -> Result<(), String> {
+    needs_iis(&request.source_directory, "Clone")?;
     let deps = hosting_deps(services)?;
     use_case::clone_project(&deps, &request, op)
 }

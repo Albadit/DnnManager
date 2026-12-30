@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use crate::iis::IisManager;
 use crate::operation::{CANCELLED, CancelToken, Operation};
 use crate::records::ProjectRecords;
+use crate::web_server::{WebServer, oxiis_name};
 
 const NL: &str = "\n";
 
@@ -158,6 +159,10 @@ struct Project<'s> {
 }
 
 impl Project<'_> {
+    fn server(&self) -> WebServer {
+        WebServer::of_folder(self.directory)
+    }
+
     fn has_backups(&self, deps: &RemoveDeps) -> bool {
         self.backups.as_deref().is_some_and(|b| deps.folders.exists(b))
     }
@@ -249,8 +254,11 @@ pub fn remove_project(deps: &RemoveDeps, request: &RemoveProjectRequest, op: &mu
 
 fn single_question(deps: &RemoveDeps, project: &Project) -> String {
     let dir = project.directory.display();
-    let mut goes = vec!["its IIS site and app pool".to_string()];
-    if project.delete_files {
+    let on_oxiis = project.server() == WebServer::Oxiis;
+    let mut goes = vec![if on_oxiis { "its oxiis container" } else { "its IIS site and app pool" }.to_string()];
+    if on_oxiis {
+        goes.push(format!("its files in the Docker volume {}", oxiis_name(project.name)));
+    } else if project.delete_files {
         goes.push(format!("its folder {dir}"));
     }
     if let Some(database) = database_text(deps, project) {
@@ -393,6 +401,36 @@ fn remove_one(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Resul
     op.report.step("Drop project database");
     drop_database(deps, project, op)?;
 
+    if project.server() == WebServer::Oxiis {
+        op.report.step("Remove oxiis container");
+        deps.iis.remove_site(name).map_err(|e| format!("Could not remove the oxiis container: {e}"))?;
+        op.report.success(&format!("The oxiis container of '{name}' is removed."));
+        op.undo.cannot_undo(format!("the oxiis container of '{name}' was removed."));
+        deps.keep_warm.remove(name);
+    } else {
+        remove_from_iis(deps, name, op)?;
+    }
+    op.cancel.check()?;
+
+    // What DNN Manager remembered about it (how DNN was installed) goes with the site.
+    deps.records.remove(name);
+    if !project.delete_files {
+        op.report
+            .info(&format!("{} is outside the projects folder - its files are kept.", project.directory.display()));
+        op.report.step("Removal complete");
+        return Ok(());
+    }
+
+    op.report.step("Delete project directory");
+    op.undo.cannot_undo(format!("whatever was already deleted from {}.", project.directory.display()));
+    delete_project_folder(deps, project.directory, op)?;
+
+    op.report.step("Removal complete");
+    Ok(())
+}
+
+/// The IIS site with its app pool, and the pool's Windows user profile.
+fn remove_from_iis(deps: &RemoveDeps, name: &str, op: &mut Operation) -> Result<(), String> {
     op.report.step("Remove IIS site & pool");
     if let Err(e) = deps.iis.remove_site(name) {
         op.report.fail(&format!(
@@ -414,22 +452,6 @@ fn remove_one(deps: &RemoveDeps, project: &Project, op: &mut Operation) -> Resul
         Ok(()) => op.report.success(&format!(r"Removed app pool profile (C:\Users\{name}) if present.")),
         Err(e) => op.report.info(&format!("App pool profile cleanup skipped: {e}")),
     }
-    op.cancel.check()?;
-
-    // What DNN Manager remembered about it (how DNN was installed) goes with the site.
-    deps.records.remove(name);
-    if !project.delete_files {
-        op.report
-            .info(&format!("{} is outside the projects folder - its files are kept.", project.directory.display()));
-        op.report.step("Removal complete");
-        return Ok(());
-    }
-
-    op.report.step("Delete project directory");
-    op.undo.cannot_undo(format!("whatever was already deleted from {}.", project.directory.display()));
-    delete_project_folder(deps, project.directory, op)?;
-
-    op.report.step("Removal complete");
     Ok(())
 }
 
@@ -801,6 +823,33 @@ mod tests {
                 "Remove project".to_string()
             )]
         );
+    }
+
+    #[test]
+    fn an_oxiis_site_goes_with_its_container_and_volume() {
+        let folder = crate::web_server::oxiis_site_folder("shop");
+        let path = folder.to_str().unwrap();
+        let shop = || SiteToRemove { directory: folder.clone(), ..site("shop", true) };
+        let (dbs, gone) = (Dbs::default(), Removed::default());
+
+        let (iis, folders, prompt) = (FakeIis::running(), Folders::with(&[path]), Script::answers(&[true]));
+        let r = run(&iis, &dbs, &folders, &gone, &prompt, vec![shop()]);
+        r.result.unwrap();
+        assert!(
+            prompt.asked()[0]
+                .0
+                .contains("Deleted: its oxiis container, its files in the Docker volume dnnmanager-oxiis-shop and")
+        );
+        assert_eq!(*iis.calls.lock().unwrap(), vec!["remove shop"], "no app pool profile");
+        assert_eq!(folders.calls(), vec![format!("delete {path}")]);
+        assert!(r.lines.contains(&"ok The oxiis container of 'shop' is removed.".to_string()), "{:?}", r.lines);
+
+        // While its container is there the files stay too: Docker is asked again at the next try.
+        let iis = FakeIis { failing: vec!["shop"], ..FakeIis::running() };
+        let (folders, prompt) = (Folders::with(&[path]), Script::answers(&[true]));
+        let r = run(&iis, &dbs, &folders, &gone, &prompt, vec![shop()]);
+        assert_eq!(r.result.unwrap_err(), "Could not remove the oxiis container: access denied");
+        assert!(folders.calls().is_empty());
     }
 
     #[test]

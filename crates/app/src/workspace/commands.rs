@@ -718,7 +718,7 @@ impl Workspace {
                     let store = self.store.read(cx);
                     let fits = |p: &&dnnm_application::project::ProjectState| {
                         let warm = store.keep_warm_status(&p.name).is_on();
-                        if *on { !warm && !p.site_url.is_empty() } else { warm }
+                        if *on { !warm && dnnm_wiring::keep_warm::view::can_toggle(false, p) } else { warm }
                     };
                     if !projects.iter().any(|p| p.dnn_version.is_some() && fits(&p)) {
                         continue;
@@ -799,7 +799,7 @@ impl Workspace {
                     .filter(|p| p.dnn_version.is_some())
                     .filter(|p| {
                         let warm = store.keep_warm_status(&p.name).is_on();
-                        if on { !warm && !p.site_url.is_empty() } else { warm }
+                        if on { !warm && dnnm_wiring::keep_warm::view::can_toggle(false, p) } else { warm }
                     })
                     .map(|p| {
                         let name = p.name.clone();

@@ -142,6 +142,33 @@ without a window and with a time limit (`process::run`): DNN Manager runs elevat
 replaceable by a non-administrator. Reading IIS's configuration needs administrator rights;
 appcmd's refusal (exit code 5) is turned into "IIS's configuration can only be read with administrator rights".
 
+## oxiis (experimental)
+
+A new project can go to oxiis instead of IIS: one Docker container per site, its files and request logs in one volume.
+`dnnm-wiring/src/oxiis.rs` holds all of it, and calls the `docker` command line as the SQL container's code does.
+
+```mermaid
+flowchart LR
+    U["use cases, store"] -- IisManager --> S["SiteServers"]
+    S -- "sites on IIS" --> A["AppcmdIis: appcmd"]
+    S -- "sites on oxiis" --> D["docker: one container and volume per site"]
+```
+
+- **`SiteServers` is an `IisManager`** that joins both servers' sites into one list, so the use cases and the window
+  need no second code path for Start, Stop, Restart, Remove and the logs.
+- **The folder says which server** (`application/src/web_server.rs`): an oxiis site's is
+  `\\wsl.localhost\docker-desktop\…\volumes\dnnmanager-oxiis-<site>\_data\site`. The labels `dnnmanager.site`, `.host`
+  and `.port` on the container are the only record of it - nothing in `dnnmanager.db`, no schema change.
+- **What oxiis sites can't do yet** is refused in the wiring (`needs_iis`), and off in the window with the reason.
+- **The list of containers is read in the background**, every 4 s while there are oxiis sites and every 60 s while there
+  are none: the window never waits for Docker.
+- **SQL Server on this PC** is `host.docker.internal,<port>` in the site's web.config; reading a web.config turns that
+  into `127.0.0.1,<port>`, because Windows resolves the name to its network address.
+- **What Windows writes in the volume belongs to root**, so before an install, a start and a restart a throwaway
+  container without a network gives the files to the application pool's account (2000:2000).
+- **The image is never pulled** (`--pull never`): it isn't published, and anyone could publish one of that name. Ports
+  are published on 127.0.0.1 only.
+
 ## Platforms
 
 DNN Manager's job - IIS - exists only on Windows. The workspace builds on Windows, macOS and Linux (CI checks all
@@ -210,6 +237,7 @@ the earlier C# (WPF) versions, so an installation keeps its settings:
 | Plain `gpui 0.2.2`, own controls | `gpui-component` pins a fork (`gpui-pre`) and brings syntect, LSP types and Markdown; the VS Code look needs a handful of controls of its own anyway. |
 | MSVC toolchain pinned in `rust-toolchain.toml` | GPUI supports only MSVC on Windows; its build needs the Windows SDK's `fxc.exe`. |
 | appcmd instead of the IIS COM API | No COM interop to maintain for reads; the output is documented XML. IIS writes are appcmd commands too. |
+| An oxiis site's files are in a Docker volume, not in the projects folder | DNN's installation fails at 30 % on a folder of Windows' that is mounted in the container. |
 | DNN version from the file version of `bin\DotNetNuke.dll` | Rust can't read a .NET assembly version without a metadata parser; DNN's builds set both versions alike. A hand-built DLL whose versions differ would show its file version. |
 | An https binding "has a certificate" when IIS's config notes a `certificateHash` | The certificate bound in http.sys isn't in the config; this only orders which address Open site prefers. |
 | Numbers in the user's Windows separators (`locale.rs`) | .NET formats in the current culture: `RAM 25,59 GB` on a Dutch Windows. |

@@ -121,8 +121,44 @@ PC and goes back to the server as it is:
   alias primary again; live domains you type there replace portal 0's. A portal made on this PC has no live alias -
   the Output says so; add its domain in DNN once it runs on the server.
 
+**Web server.** A new site runs on **IIS**, or - as an experiment - on **oxiis in Docker**:
+[Sites on oxiis](#sites-on-oxiis-experimental). An imported site always goes to IIS.
+
 While a project is being made (or any other operation runs), the page is dimmed and can't be used - a note above it
 says what runs, and it opens again when that is done. On macOS and Linux it stays locked: it needs IIS.
+
+## Sites on oxiis (experimental)
+
+[oxiis](https://github.com/Albadit/IIS_SERVER) is a web server that runs DNN without IIS. With **Web server → oxiis in
+Docker (experimental)** in **New project**, a new site gets a Docker container of its own with oxiis in it. It is for
+trying oxiis out; keep sites you depend on on IIS.
+
+**Before the first one**: Docker Desktop with its WSL 2 engine and Linux containers, running, and the oxiis image. The
+image isn't published, so build it once, in the folder of the oxiis source:
+
+```powershell
+docker build -t oxiis -f docker/Dockerfile .
+```
+
+**What is different**
+
+- **Port**: IIS has port 80, so an oxiis site gets a port of its own, from 8090: `http://shop.dnndev.me:8090`. Only this
+  PC can open it. A stopped site keeps its port.
+- **Files**: they are inside Docker, in the volume `dnnmanager-oxiis-<name>`, not in the projects folder. **Open folder**
+  shows them in File Explorer. What you add or replace from Windows is given to the site the next time it starts or
+  restarts.
+- **Database**: the SQL container, or a SQL Server with a SQL login - no LocalDB and no Windows authentication.
+- **Host name**: names under `dnndev.me` work by themselves. DNN Manager doesn't write other names to the hosts file for
+  an oxiis site; add the line `127.0.0.1 <host name>` yourself, before you create the site.
+- **Creating** takes a few minutes: unpacking DNN into Docker's storage alone takes one to two.
+- **Start**: the first page after a start or a restart takes about half a minute.
+- **The list**: while Docker isn't running, its sites aren't on the Projects page. They are there again within a minute
+  after Docker starts.
+
+Create, Start, Stop, Restart, the logs, Details, Open with and Remove work. **Remove** deletes the container, the volume
+with the files, and the database. Backups and Export, Restore, Clone, Rename, Upgrade DNN, Clear website cache, Edit host
+names, Edit app pool, Change connection, Change host password and Source Control are only for sites on IIS; they are off
+for an oxiis site. Keep warm isn't needed: the site isn't shut down for being idle.
 
 ## Source Control
 
@@ -271,6 +307,7 @@ Shortcuts take ⌘ there ([the window](#the-window)).
 
 - **"Reconnecting…" on Projects**: IIS can't be read - usually DNN Manager runs without administrator rights. Restart
   it and accept the UAC prompt.
+- **"Docker has no image oxiis:latest"**: build it - [Sites on oxiis](#sites-on-oxiis-experimental).
 - **An operation failed**: **Show output** on its message (or **Ctrl+Shift+U**) shows each step and the error; what it
   had done was undone. DNN Manager's own log is under **Logs → DNN Manager**.
 - **"Start DNN Manager when you sign in" is switched off**: DNN Manager is in a folder that programs without

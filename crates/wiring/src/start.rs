@@ -11,6 +11,8 @@ use dnnm_infrastructure::iis_fixture::FixtureIis;
 use dnnm_logs::daily_file::DailyLogFile;
 use dnnm_logs::logger::FileLogger;
 
+use crate::oxiis::SiteServers;
+
 pub use dnnm_infrastructure::locale::number_separators;
 pub use dnnm_infrastructure::paths::{FIXTURE, STAND_IN_DATA};
 pub use dnnm_infrastructure::windows_security::{is_elevated, relaunch_elevated};
@@ -72,10 +74,12 @@ pub fn open_database() -> AppDatabase {
     AppDatabase::new(dnnm_infrastructure::paths::database_file())
 }
 
-/// IIS - or, with `fixture`, the stand-in with that file's sites.
+/// IIS and the sites on oxiis, whose files only Windows reaches in Docker's storage - or, with `fixture`, the stand-in
+/// with that file's sites.
 pub fn open_iis(fixture: Option<&Path>) -> Result<Arc<dyn IisManager>, String> {
     Ok(match fixture {
         Some(file) => Arc::new(FixtureIis::load(file)?),
+        None if cfg!(windows) => Arc::new(SiteServers::new(Arc::new(AppcmdIis))),
         None => Arc::new(AppcmdIis),
     })
 }

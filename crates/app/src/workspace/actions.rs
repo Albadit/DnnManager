@@ -9,6 +9,7 @@ use gpui::{AppContext, Context, Window};
 use dnnm_application::use_cases::change_database_connection::ChangeConnectionRequest;
 use dnnm_application::use_cases::change_host_password::HostPasswordRequest;
 use dnnm_application::use_cases::upgrade_dnn::UpgradeDnnRequest;
+use dnnm_application::web_server::needs_iis;
 use dnnm_dialogs::database_connection::DatabaseConnectionDialog;
 use dnnm_dialogs::deployment_export::DeploymentExportDialog;
 use dnnm_dialogs::edit_app_pool::AppPoolDialog;
@@ -397,6 +398,10 @@ impl Workspace {
     pub(crate) fn project_run(&mut self, run: ProjectRun, name: String, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let Some(p) = store.projects.iter().find(|p| p.name == name).cloned() else { return };
+        if let Err(e) = needs_iis(&p.directory, "Backups") {
+            self.store.update(cx, |s, cx| s.toast(ToastKind::Warning, e, false, cx));
+            return;
+        }
         let services = store.services();
         let (title, toast, work): (String, String, OperationWork) = match run {
             ProjectRun::Backup(kind) => {

@@ -7,6 +7,7 @@ use dnnm_application::operation::Operation;
 use dnnm_application::use_cases::edit_bindings::{
     self as use_case, EditBindingsDeps, EditBindingsRequest, HttpBindingEdit,
 };
+use dnnm_application::web_server::needs_iis;
 
 use crate::Services;
 use crate::rename_project::SqlSiteDatabases;
@@ -32,6 +33,7 @@ pub fn done_toast(name: &str, bindings: &[HttpBindingEdit]) -> String {
 
 /// Runs Edit host names. It may ask (another project's database, a sign-in elsewhere) through `op.prompt`.
 pub fn edit_bindings(services: &Services, request: EditBindingsRequest, op: &mut Operation) -> Result<(), String> {
+    needs_iis(&request.directory, "Edit host names")?;
     let deps = EditBindingsDeps { iis: services.iis.clone(), databases: Arc::new(SqlSiteDatabases::new(services)) };
     use_case::edit_bindings(&deps, &request, op)
 }

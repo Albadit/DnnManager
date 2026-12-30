@@ -90,7 +90,7 @@ again. **Blocked**: not tried, with the reason.
 
 ## Findings
 
-All fixed; 34 has not come back, but no run showed its fix at work. 35 to 37 are from the runs on real IIS. "Test" names what fails when it comes back; "seen" means it was only tried again in the window.
+All fixed; 34 has not come back, but no run showed its fix at work. 35 to 37 are from the runs on real IIS, 38 and 39 from those on real oxiis. "Test" names what fails when it comes back; "seen" means it was only tried again in the window.
 
 | # | Finding | Cause | Checked by |
 |---|---|---|---|
@@ -131,6 +131,8 @@ All fixed; 34 has not come back, but no run showed its fix at work. 35 to 37 are
 | 35 | Back up, Export for deployment and Upgrade DNN stopped at the database on a PC with only a newer .NET | SqlPackage is built for .NET 10 and wasn't allowed to start on .NET 11 | `sqlpackage` test, real IIS |
 | 36 | Change host password was refused on a new DNN 9.13.9 site | Its web.config has no `hashAlgorithmType`; ASP.NET then uses SHA1 | `installer` tests, real IIS |
 | 37 | `real_iis.rs` called a cancelled clone "not all undone" | It counted a warning from before the undo | real IIS |
+| 38 | New project on oxiis was refused for too little free space, with 891 GB free | It asked the drive at the root of `\\wsl.localhost`, not Docker's disk mounted below it | `safe_zip` test, real oxiis |
+| 39 | New project on oxiis: "The package has no Install\Install.aspx" | DNN's package says `install.aspx`, and Docker's disk tells the two apart | `installer` test, real oxiis |
 
 ## Real IIS and SQL Server
 
@@ -154,7 +156,25 @@ findings 35 to 37.
 
 An upgrade that fails was put back to 9.13.9 in a run before 2.0.5's fixes 32 to 34; this one had none that failed.
 
+## Real oxiis
+
+`real_oxiis.rs` ([testing.md](testing.md#real-oxiis)) on 30 December 2026: **everything passed**, in 6 minutes. Windows
+11, Docker Desktop, SQL Server 2022 in a container, IIS a stand-in. Two earlier runs failed: findings 38 and 39.
+
+| Tried | Result |
+|---|---|
+| New project on oxiis: DNN 10.4.1 installed | Pass: 4 minutes; the first page after 24 seconds |
+| Its DNN version, database and request log | Pass: read from Docker's storage |
+| Stop, Start, Restart | Pass: nothing answers while stopped; it answers after 23 seconds |
+| A second site on a stopped one's port | Pass: refused |
+| New project cancelled once the database is there | Pass: all undone |
+| Remove | Pass: no container, volume, database or login left |
+| In the window: the choice in New project, the row and its menu | Pass: port 8090 is proposed, no LocalDB; what needs IIS is off |
+
 ## Not tried
+
+- **oxiis from DNN Manager run as administrator**, with real IIS beside it: the runs above weren't elevated.
+- **oxiis with manual setup, with a SQL Server outside Docker, and with DNN other than 10.4.1** through DNN Manager.
 
 - **Set up docker-compose and `iisreset`** on a real PC: they would touch the container and the sites in use.
 - **macOS and Linux**: nobody started the app there. CI builds and tests it.

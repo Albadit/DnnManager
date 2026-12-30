@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use dnnm_application::operation::Operation;
 use dnnm_application::use_cases::backups::{self, Stamp};
 use dnnm_application::use_cases::export_project::{self as use_case, ExportProjectDeps, ExportProjectRequest};
+use dnnm_application::web_server::needs_iis;
 
 use crate::Services;
 use crate::backups::{BackupKind, CopierFiles, SqlPackage, SqlSettings, backups_folder};
@@ -26,6 +27,7 @@ pub fn backup_request(site: &str, directory: &Path, kind: BackupKind, now: Stamp
 /// Runs the backup; the app titles it [`crate::backups::texts::backup_title`] and shows
 /// [`crate::backups::texts::backup_done`] when it is done.
 pub fn export_project(services: &Services, request: ExportProjectRequest, op: &mut Operation) -> Result<(), String> {
+    needs_iis(&request.project_directory, "Backup")?;
     let bacpacs = SqlPackage(SqlSettings::new(services));
     use_case::export_project(&ExportProjectDeps { files: &CopierFiles, bacpacs: &bacpacs }, &request, op)
 }

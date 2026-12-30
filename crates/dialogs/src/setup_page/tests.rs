@@ -75,40 +75,73 @@ fn versions_mark_the_latest_pre_releases_and_kept_packages() {
 
 #[test]
 fn iis_problems_and_hints() {
-    assert_eq!(iis_problem("", "80", None, "shop").as_deref(), Some("Enter the host name the site answers on."));
     assert_eq!(
-        iis_problem("shop_x.me", "80", None, "shop").as_deref(),
+        iis_problem("", "80", None, "shop", WebServer::Iis).as_deref(),
+        Some("Enter the host name the site answers on.")
+    );
+    assert_eq!(
+        iis_problem("shop_x.me", "80", None, "shop", WebServer::Iis).as_deref(),
         Some("The host name can only have letters, digits, '.' and '-'.")
     );
     assert_eq!(
-        iis_problem("shop.me", "0", None, "shop").as_deref(),
+        iis_problem("shop.me", "0", None, "shop", WebServer::Iis).as_deref(),
         Some("The port must be a number between 1 and 65535.")
     );
-    assert!(iis_problem("shop.me", "65536", None, "shop").is_some());
+    assert!(iis_problem("shop.me", "65536", None, "shop", WebServer::Iis).is_some());
     let sites = vec![("other".to_string(), site(r"D:\other", "*:8080:shop.dnndev.me"))];
     assert_eq!(
-        iis_problem("shop.dnndev.me", "8080", Some(&sites), "shop").as_deref(),
+        iis_problem("shop.dnndev.me", "8080", Some(&sites), "shop", WebServer::Iis).as_deref(),
         Some(
-            "http://shop.dnndev.me:8080 is already the address of the IIS site 'other' - choose another host name or port."
+            "http://shop.dnndev.me:8080 is already the address of the site 'other' - choose another host name or port."
         )
     );
-    assert_eq!(iis_problem("shop.dnndev.me", "8080", Some(&sites), "other"), None, "the site it replaces");
+    assert_eq!(
+        iis_problem("shop.dnndev.me", "8080", Some(&sites), "other", WebServer::Iis),
+        None,
+        "the site it replaces"
+    );
 
-    let (hint, bad) = iis_hint("", "", "80", None, "dnndev.me");
+    let (hint, bad) = iis_hint("", "", "80", None, "dnndev.me", WebServer::Iis);
     assert!(!bad);
     assert_eq!(
         hint,
         "The IIS website and its app pool are named '<project>'; the site answers at http://<host> - DNN Manager adds the host name to this PC's hosts file, so it opens without internet too."
     );
-    let (hint, _) = iis_hint("shop", "shop.example.com", "8080", None, "dnndev.me");
+    let (hint, _) = iis_hint("shop", "shop.example.com", "8080", None, "dnndev.me", WebServer::Iis);
     assert!(hint.contains("http://shop.example.com:8080") && hint.ends_with("not what the internet has at that name."));
     assert_eq!(
-        iis_hint("shop", "", "x", None, "dnndev.me"),
+        iis_hint("shop", "", "x", None, "dnndev.me", WebServer::Iis),
         ("The port must be a number between 1 and 65535.".into(), true)
     );
     // An empty host name isn't an error yet.
-    assert!(!iis_hint("", "", "80", Some("Enter the host name the site answers on."), "dnndev.me").1);
+    assert!(!iis_hint("", "", "80", Some("Enter the host name the site answers on."), "dnndev.me", WebServer::Iis).1);
     assert!(!is_custom_domain("shop.DNNDEV.me", "dnndev.me") && !is_custom_domain("dnndev.me", "dnndev.me"));
+}
+
+#[test]
+fn a_site_on_oxiis_has_a_port_and_a_hint_of_its_own() {
+    let on_oxiis = |name: &str, port: u16| {
+        let folder = oxiis_site_folder(name);
+        (name.to_string(), site(folder.to_str().unwrap(), &format!("*:{port}:{name}.dnndev.me")))
+    };
+    assert_eq!(free_oxiis_port(None), 8090);
+    let sites = vec![on_oxiis("a", 8090), on_oxiis("b", 8091), ("c".into(), site(r"C:\DNN\c", "*:8092:c.me"))];
+    assert_eq!(free_oxiis_port(Some(&sites)), 8093);
+    let problem = |port, server| iis_problem("shop.dnndev.me", port, Some(&sites), "shop", server);
+    assert!(problem("8091", WebServer::Oxiis).unwrap().starts_with("Port 8091 is used by the site 'b'"));
+    assert!(problem("8092", WebServer::Oxiis).is_some() && problem("8091", WebServer::Iis).is_some());
+    assert_eq!((problem("8092", WebServer::Iis), problem("8093", WebServer::Oxiis)), (None, None));
+
+    let hint = |host| iis_hint("shop", host, "8090", None, "dnndev.me", WebServer::Oxiis).0;
+    assert_eq!(
+        hint("shop.dnndev.me"),
+        "The site answers at http://shop.dnndev.me:8090. Its container and the Docker volume with its files are both named 'dnnmanager-oxiis-shop'."
+    );
+    assert!(hint("shop.example.com").ends_with("add the line \"127.0.0.1 shop.example.com\" yourself."));
+    assert_eq!(
+        name_error("a", false, Some(oxiis_site_folder("a").to_str().unwrap())).unwrap().split(',').next(),
+        Some("oxiis already has a site named 'a'")
+    );
 }
 
 #[test]

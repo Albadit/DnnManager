@@ -341,19 +341,16 @@ pub fn ensure_fits(sizes: impl IntoIterator<Item = u64>, root: &Path) -> Result<
     ensure_fits_space(total, free_space(root), root)
 }
 
-/// The space free for this user on the drive of `path`; None when it can't be told.
+/// The space free for this user where `path` is or will be; None when it can't be told. Its nearest folder is asked,
+/// not its drive: another disk can be mounted on the way, as Docker's is under `\\wsl.localhost`.
 #[cfg(windows)]
 pub fn free_space(path: &Path) -> Option<u64> {
     use std::os::windows::ffi::OsStrExt;
     use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
     use windows::core::PCWSTR;
     let full = full(path)?;
-    let drive = full.components().take_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir));
-    let drive: PathBuf = drive.collect();
-    if drive.as_os_str().is_empty() {
-        return None;
-    }
-    let wide: Vec<u16> = drive.as_os_str().encode_wide().chain(Some(0)).collect();
+    let folder = full.ancestors().find(|folder| folder.is_dir())?;
+    let wide: Vec<u16> = folder.as_os_str().encode_wide().chain(Some(0)).collect();
     let mut available = 0u64;
     // SAFETY: a NUL-terminated path; one out value.
     unsafe { GetDiskFreeSpaceExW(PCWSTR(wide.as_ptr()), Some(&mut available), None, None) }.ok()?;
@@ -488,7 +485,9 @@ pub(crate) mod tests {
         assert!(ensure_fits_space(u64::MAX / 2, Some(10 * 1024 * 1024 * 1024), dir.path()).is_err());
         assert!(ensure_fits_space(100, Some(HEADROOM + 50), dir.path()).is_err());
         ensure_fits_space(u64::MAX, None, dir.path()).unwrap();
-        assert!(free_space(dir.path()).is_some_and(|f| f > 0) || cfg!(not(windows)));
+        for folder in [dir.path().to_path_buf(), dir.path().join("not").join("there yet")] {
+            assert!(free_space(&folder).is_some_and(|f| f > 0) || cfg!(not(windows)));
+        }
     }
 
     #[test]

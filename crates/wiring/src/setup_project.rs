@@ -22,6 +22,7 @@ use dnnm_application::use_cases::setup_project::{
     DatabaseConnection, DatabaseKind, DnnAccount, NewProjectLookups, PageSecrets, SetupDeps, SetupOptions,
     SetupProjectRequest, SetupSystem, SiteAddress,
 };
+use dnnm_application::web_server::{WebServer, oxiis_site_folder, oxiis_volume};
 use dnnm_dnn::install::{self as dnn_install, DnnSiteAddress, random_below};
 use dnnm_dnn::installer::{DbVersion, HostPasswordOutcome, Installer, InstallerSql, VersionOrder};
 use dnnm_dnn::packages::{PackageInstaller, PackageOptions};
@@ -38,6 +39,7 @@ use dnnm_sql::sql_text::dnn_tables;
 use dnnm_sql::{SqlAuthentication, SqlServerAddress};
 
 use crate::Services;
+use crate::oxiis::{self, DockerCli};
 
 /// The release sources when the settings have none (`UserSettings.Projects.DnnReleaseSources`).
 pub const DEFAULT_RELEASE_SOURCES: [&str; 2] = [
@@ -511,8 +513,32 @@ impl WiredSetup {
 }
 
 impl SetupSystem for WiredSetup {
-    fn project(&self, name: &str) -> DnnProject {
-        project_of(&self.settings, name)
+    fn project(&self, name: &str, server: WebServer) -> DnnProject {
+        let mut project = project_of(&self.settings, name);
+        if server == WebServer::Oxiis {
+            project.project_directory = oxiis_site_folder(name);
+        }
+        project
+    }
+
+    fn check_oxiis(&self, port: u16, cancel: &CancelToken) -> Result<(), String> {
+        oxiis::check(&DockerCli, port, cancel)
+    }
+
+    fn oxiis_storage_exists(&self, site: &str, cancel: &CancelToken) -> Result<bool, String> {
+        oxiis::storage_exists(&DockerCli, site, cancel)
+    }
+
+    fn create_oxiis_storage(&self, site: &str, cancel: &CancelToken) -> Result<(), String> {
+        oxiis::create_storage(&DockerCli, site, cancel)
+    }
+
+    fn remove_oxiis_storage(&self, site: &str, cancel: &CancelToken) -> Result<(), String> {
+        oxiis::remove_storage(&DockerCli, &oxiis_site_folder(site), cancel)
+    }
+
+    fn server_for_oxiis(&self, server: &str) -> String {
+        oxiis::server_from_container(server)
     }
 
     fn account_problems(&self, account: &DnnAccount) -> Vec<String> {
@@ -579,7 +605,11 @@ impl SetupSystem for WiredSetup {
     }
 
     fn check_package(&self, directory: &Path) -> Result<(), String> {
-        self.installer.check_package(directory)
+        // DNN on oxiis sees its files at C:\inetpub\site, however deep Windows shows them.
+        match WebServer::of_folder(directory) {
+            WebServer::Iis => self.installer.check_package(directory),
+            WebServer::Oxiis => self.installer.check_contents(directory),
+        }
     }
 
     fn prepare_local_db_file(
@@ -638,7 +668,11 @@ impl SetupSystem for WiredSetup {
     }
 
     fn write_database_connection(&self, web_config: &Path, database: &DatabaseConnection) -> Result<(), String> {
-        crate::change_database_connection::write_site_sql_server(web_config, &for_site(&to_sql(database)))
+        let mut connection = to_sql(database);
+        if web_config.parent().is_some_and(|folder| WebServer::of_folder(folder) == WebServer::Oxiis) {
+            connection.server = oxiis::server_from_container(&connection.server);
+        }
+        crate::change_database_connection::write_site_sql_server(web_config, &for_site(&connection))
     }
 
     fn install(
@@ -650,6 +684,10 @@ impl SetupSystem for WiredSetup {
         cancel: &CancelToken,
     ) -> Result<(), String> {
         let account = to_dnn_account(account);
+        // DNN writes to the web.config that was just changed from Windows.
+        if let Some(volume) = oxiis_volume(&site.directory) {
+            oxiis::give_volume_to_pool(&DockerCli, &volume, Some(cancel))?;
+        }
         self.installer.install(&address(site), &account, &to_site(database), reporter, &mut |_| {}, cancel)
     }
 

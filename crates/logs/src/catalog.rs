@@ -111,13 +111,13 @@ pub fn for_site(site_id: u64, directory: &Path, app_pool: &str, iis_logs: Option
     for_site_with(site_id, directory, app_pool, iis_logs, &system32(r"LogFiles\HTTPERR"))
 }
 
-fn for_site_with(
-    site_id: u64,
-    directory: &Path,
-    app_pool: &str,
-    iis_logs: Option<&Path>,
-    http_err: &Path,
-) -> Vec<SiteLogSource> {
+/// The logs of a site on oxiis: files only - what goes to Windows' event log on IIS stays in its container.
+pub fn for_oxiis_site(directory: &Path, request_logs: Option<&Path>) -> Vec<SiteLogSource> {
+    files_of_site(directory, "oxiis", request_logs)
+}
+
+/// DNN's log files, then the request logs `server` writes.
+fn files_of_site(directory: &Path, server: &str, request_logs: Option<&Path>) -> Vec<SiteLogSource> {
     let mut logs = Vec::new();
     // DNN 9 writes log4net files named by day ("2026.10.01.log.resources"); older versions plain ".log".
     let dnn_logs = directory.join("Portals").join("_default").join("Logs");
@@ -126,11 +126,22 @@ fn for_site_with(
     for file in resources.into_iter().chain(plain).take(FILES_PER_KIND) {
         logs.push(file_source("DNN", format!("DNN log - {}", log_name(&file)), &file));
     }
-    if let Some(iis_logs) = iis_logs {
-        for file in newest(iis_logs, |n| has_suffix(n, ".log")).into_iter().take(FILES_PER_KIND) {
-            logs.push(file_source("IIS", format!("IIS requests - {}", log_name(&file)), &file));
+    if let Some(folder) = request_logs {
+        for file in newest(folder, |n| has_suffix(n, ".log")).into_iter().take(FILES_PER_KIND) {
+            logs.push(file_source(server, format!("{server} requests - {}", log_name(&file)), &file));
         }
     }
+    logs
+}
+
+fn for_site_with(
+    site_id: u64,
+    directory: &Path,
+    app_pool: &str,
+    iis_logs: Option<&Path>,
+    http_err: &Path,
+) -> Vec<SiteLogSource> {
+    let mut logs = files_of_site(directory, "IIS", iis_logs);
     if let Some(file) = newest(http_err, |n| has_prefix(n, "httperr") && has_suffix(n, ".log")).into_iter().next() {
         logs.push(file_source("IIS", "HTTP.sys errors (all sites)".into(), &file));
     }
@@ -346,6 +357,16 @@ mod tests {
         assert_eq!(found[11].description, "System event log - IIS (WAS), app pool 'dnn10'");
         assert_eq!(found[11].events.as_ref().unwrap().message_contains.as_deref(), Some("'dnn10'"));
         assert!(found[8].description.starts_with(&format!("{}  (0 KB, ", iis.join("u_ex261002.log").display())));
+    }
+
+    #[test]
+    fn a_site_on_oxiis_has_its_files_only() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("site/Portals/_default/Logs/2026.10.02.log.resources"), "b\n", 0);
+        write(&dir.path().join("logs/u_ex261002.log"), "#Fields\n", 0);
+        let found = for_oxiis_site(&dir.path().join("site"), Some(&dir.path().join("logs")));
+        let titles: Vec<_> = found.iter().map(|l| format!("{}|{}", l.group, l.title)).collect();
+        assert_eq!(titles, ["DNN|DNN log - 2026.10.02", "oxiis|oxiis requests - u_ex261002"]);
     }
 
     #[test]

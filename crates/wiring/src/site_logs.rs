@@ -3,6 +3,7 @@
 
 use dnnm_application::iis::IisManager;
 use dnnm_application::project::ProjectState;
+use dnnm_application::web_server::WebServer;
 use dnnm_logs::catalog;
 
 pub use dnnm_logs::catalog::{SiteLogSource, logs_directory};
@@ -16,6 +17,9 @@ pub fn of_app() -> Vec<SiteLogSource> {
 
 pub fn of_site(iis: &dyn IisManager, project: &ProjectState) -> Vec<SiteLogSource> {
     let iis_logs = iis.log_directory(&project.name);
+    if WebServer::of_folder(&project.directory) == WebServer::Oxiis {
+        return catalog::for_oxiis_site(&project.directory, iis_logs.as_deref());
+    }
     catalog::for_site(project.site.id, &project.directory, &project.site.app_pool, iis_logs.as_deref())
 }
 

@@ -3,6 +3,7 @@
 
 use crate::iis::{IisManager, IisServerState};
 use crate::operation::Operation;
+use crate::web_server::WebServer;
 pub mod app_data;
 pub mod backups;
 pub mod change_database_connection;
@@ -71,7 +72,12 @@ pub fn control_sites(
     action: SiteAction,
     op: &mut Operation,
 ) -> Result<(), String> {
-    match iis.server_state() {
+    // A stopped IIS is no reason not to start a site on oxiis.
+    let state = match iis.server_state() {
+        IisServerState::NotInstalled | IisServerState::Stopped if all_on_oxiis(iis, names) => IisServerState::Running,
+        state => state,
+    };
+    match state {
         IisServerState::NotInstalled => return Err("IIS isn't installed - set it up in Settings → IIS.".into()),
         IisServerState::Stopped => return Err("IIS is stopped - start it first (bottom-left of the window).".into()),
         _ => {}
@@ -115,6 +121,11 @@ pub fn control_sites(
     Err(format!("{} of {} could not be {done}: {list}.", failed.len(), names.len()))
 }
 
+fn all_on_oxiis(iis: &dyn IisManager, names: &[String]) -> bool {
+    let sites = iis.site_runtimes().unwrap_or_default();
+    names.iter().all(|n| sites.get(n).is_some_and(|s| WebServer::of_folder(&s.physical_path) == WebServer::Oxiis))
+}
+
 /// `IisServerUseCase`: Start, Stop or Restart IIS with `iisreset`; Stop and Restart ask first - every website on the
 /// PC goes down.
 pub fn iis_server(iis: &dyn IisManager, action: crate::iis::IisServerAction, op: &mut Operation) -> Result<(), String> {
@@ -155,6 +166,7 @@ pub mod provisioner {
 
     use crate::iis::IisManager;
     use crate::operation::{Operation, STEP_LIMIT};
+    use crate::web_server::WebServer;
 
     /// The folder of the IIS site named `site_name` when that site serves another folder than `directory` - a site
     /// this project must not take over. None when there is no such site, or it serves that folder.
@@ -167,9 +179,10 @@ pub mod provisioner {
     /// Why `site_name` can't be this project's site, for a message; None when it can.
     pub fn site_name_taken(iis: &dyn IisManager, site_name: &str, directory: &Path) -> Option<String> {
         site_serving_another_folder(iis, site_name, directory).map(|other| {
+            let server = WebServer::of_folder(&other).name();
             let other = other.display().to_string();
             let other = if other.is_empty() { "another folder".to_string() } else { other };
-            format!("IIS already has a site named '{site_name}', serving {other} - choose another name.")
+            format!("{server} already has a site named '{site_name}', serving {other} - choose another name.")
         })
     }
 
@@ -203,13 +216,24 @@ pub mod provisioner {
             return false;
         }
 
+        let server = WebServer::of_folder(directory);
         // A cancel takes a new site away again; one that was there is replaced, and can't be brought back as it was.
         if iis.site_states().contains_key(name) {
-            op.undo.cannot_undo(format!("the IIS site '{name}' that was there before was replaced by a new one."));
+            op.undo.cannot_undo(format!(
+                "the {} site '{name}' that was there before was replaced by a new one.",
+                server.name()
+            ));
         } else {
             let (undo_iis, undo_name) = (Arc::clone(iis), name.to_string());
-            op.undo.add(format!("Remove the IIS site and app pool '{name}'"), STEP_LIMIT, move |_| {
+            let made = match server {
+                WebServer::Iis => format!("Remove the IIS site and app pool '{name}'"),
+                WebServer::Oxiis => format!("Remove the oxiis container of '{name}'"),
+            };
+            op.undo.add(made, STEP_LIMIT, move |_| {
                 undo_iis.remove_site(&undo_name).map_err(|e| e.0)?;
+                if server == WebServer::Oxiis {
+                    return Ok(());
+                }
                 // What is left of the pool's profile is only a folder in C:\Users - not worth failing the undo for.
                 let _ = undo_iis.remove_app_pool_profile(&undo_name);
                 Ok(())
@@ -219,21 +243,27 @@ pub mod provisioner {
         // create_site tears down any existing site/pool of this name itself (waiting for its worker to exit), so
         // callers must not remove it first - that just repeats the whole teardown.
         if let Err(e) = iis.create_site(name, directory, host, port) {
-            op.report.fail(&format!("IIS site creation failed: {e}. Continuing without a website."));
+            op.report.fail(&format!("{} site creation failed: {e}. Continuing without a website.", server.name()));
             return false;
         }
 
         let identities = ["IIS_IUSRS".to_string(), "IUSR".to_string(), format!(r"IIS APPPOOL\{name}")];
         if let Err(e) = iis.grant_permissions(directory, &identities) {
             op.report.fail(&format!(
-                "Could not grant IIS access to {}: {e}. The site may return 401/500 errors until the folder permissions are fixed.",
+                "Could not grant {} access to {}: {e}. The site may return 401/500 errors until the folder permissions are fixed.",
+                server.name(),
                 directory.display()
             ));
         }
 
         // As the C#: a site that doesn't start is still made - its Start button says why.
-        let _ = iis.start_site(name);
-        op.report.success(&format!("IIS site '{name}' bound to http://{}", alias_for(host, port)));
+        let started = iis.start_site(name);
+        // An oxiis site that doesn't start has no server at all: nothing after this would work.
+        if let (WebServer::Oxiis, Err(e)) = (server, started) {
+            op.report.fail(&format!("The oxiis container of '{name}' doesn't start: {e}"));
+            return false;
+        }
+        op.report.success(&format!("{} site '{name}' bound to http://{}", server.name(), alias_for(host, port)));
         true
     }
 }
@@ -256,7 +286,7 @@ pub(crate) mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
-    /// A stand-in IIS: records what it is asked, fails for the names in `failing`.
+    /// A stand-in IIS: records what it is asked, fails for the sites and the actions in `failing`.
     pub struct FakeIis {
         pub state: IisServerState,
         pub failing: Vec<&'static str>,
@@ -290,7 +320,11 @@ pub(crate) mod tests {
 
         fn call(&self, what: &str, site: &str) -> Result<(), IisError> {
             self.calls.lock().unwrap().push(format!("{what} {site}"));
-            if self.failing.contains(&site) { Err(IisError("access denied".into())) } else { Ok(()) }
+            if self.failing.contains(&site) || self.failing.contains(&what) {
+                Err(IisError("access denied".into()))
+            } else {
+                Ok(())
+            }
         }
     }
 
@@ -407,6 +441,40 @@ pub(crate) mod tests {
                 vec!["Can't be put back: the IIS site 'shop' that was there before was replaced by a new one."]
             );
         });
+    }
+
+    #[test]
+    fn provisioner_makes_an_oxiis_site_only_when_its_container_starts() {
+        use crate::web_server::oxiis_site_folder;
+        use std::sync::Arc;
+        let folder = oxiis_site_folder("shop");
+        let iis: Arc<dyn IisManager> = Arc::new(FakeIis::running());
+        let (made, lines) = with_op(|op| {
+            let made = provisioner::try_create_site(&iis, "shop", &folder, "shop.dnndev.me", 8090, op);
+            assert_eq!(op.undo.pending(), vec!["Remove the oxiis container of 'shop'"]);
+            made
+        });
+        assert!(made);
+        assert_eq!(lines, vec!["ok oxiis site 'shop' bound to http://shop.dnndev.me:8090"]);
+
+        let iis: Arc<dyn IisManager> = Arc::new(FakeIis { failing: vec!["start"], ..FakeIis::running() });
+        let (made, lines) =
+            with_op(|op| provisioner::try_create_site(&iis, "shop", &folder, "shop.dnndev.me", 8090, op));
+        assert!(!made);
+        assert_eq!(lines, vec!["! The oxiis container of 'shop' doesn't start: access denied"]);
+    }
+
+    #[test]
+    fn a_stopped_iis_doesnt_keep_oxiis_sites_from_starting() {
+        let folder = crate::web_server::oxiis_site_folder("shop");
+        let iis = FakeIis { state: IisServerState::Stopped, ..FakeIis::running() }
+            .with_site("shop", folder.to_str().unwrap())
+            .with_site("old", r"C:\DNN\old");
+        let (result, _) = with_op(|op| control_sites(&iis, &names(&["shop"]), SiteAction::Start, op));
+        result.unwrap();
+        let (result, _) = with_op(|op| control_sites(&iis, &names(&["shop", "old"]), SiteAction::Start, op));
+        assert!(result.unwrap_err().starts_with("IIS is stopped"));
+        assert_eq!(*iis.calls.lock().unwrap(), vec!["start shop"]);
     }
 
     #[test]

@@ -27,7 +27,10 @@ use dnnm_application::records::InstallMode;
 use dnnm_application::settings::Settings;
 use dnnm_application::use_cases::setup_project::{
     BackupProject, DatabaseConnection, DatabaseKind, DnnAccount, NewProjectLookups, PageSecrets, SetupProjectRequest,
-    site_using,
+    port_problem, site_using,
+};
+use dnnm_application::web_server::{
+    OXIIS_FIRST_PORT, WebServer, oxiis_database_problem, oxiis_name, oxiis_site_folder,
 };
 use dnnm_domain::{DnnRelease, DnnReleaseList, validate_project_name};
 use dnnm_ui::dialog::{self, radio, select};
@@ -149,9 +152,15 @@ pub fn chosen_port(text: &str) -> Option<u16> {
     text.trim().parse::<u16>().ok().filter(|p| *p > 0)
 }
 
-/// What's wrong with the host name and port, or None (`IisProblem`). `sites`: the IIS sites the window shows - None
-/// until it has read them.
-pub fn iis_problem(host: &str, port: &str, sites: Option<&[(String, IisSiteRuntime)]>, name: &str) -> Option<String> {
+/// What's wrong with the host name and port on `server`, or None (`IisProblem`). `sites`: the sites the window shows -
+/// None until it has read them.
+pub fn iis_problem(
+    host: &str,
+    port: &str,
+    sites: Option<&[(String, IisSiteRuntime)]>,
+    name: &str,
+    server: WebServer,
+) -> Option<String> {
     let host = host.trim();
     if host.is_empty() {
         return Some("Enter the host name the site answers on.".into());
@@ -163,18 +172,29 @@ pub fn iis_problem(host: &str, port: &str, sites: Option<&[(String, IisSiteRunti
         return Some("The port must be a number between 1 and 65535.".into());
     };
     // From the sites the window shows - IIS isn't asked at every key. The setup asks IIS itself again.
-    let sites = sites?;
-    let other = site_using(sites.iter().map(|(n, s)| (n.as_str(), s)), host, port, Some(name))?;
-    Some(format!(
-        "http://{} is already the address of the IIS site '{other}' - choose another host name or port.",
-        alias_for(host, port)
-    ))
+    let sites = || sites.unwrap_or_default().iter().map(|(n, s)| (n.as_str(), s));
+    match site_using(sites(), host, port, Some(name)) {
+        Some(other) => Some(format!(
+            "http://{} is already the address of the site '{other}' - choose another host name or port.",
+            alias_for(host, port)
+        )),
+        None => port_problem(sites(), server, port, name),
+    }
+}
+
+/// The port proposed for a new site on oxiis: the first from 8090 that no site has.
+pub fn free_oxiis_port(sites: Option<&[(String, IisSiteRuntime)]>) -> u16 {
+    let taken: Vec<u16> = sites.unwrap_or_default().iter().flat_map(|(_, s)| s.ports()).collect();
+    (OXIIS_FIRST_PORT..=u16::MAX).find(|p| !taken.contains(p)).unwrap_or(OXIIS_FIRST_PORT)
 }
 
 /// The host name, with the port when it isn't 80 (`DnnSiteAddress.AliasFor`).
 pub fn alias_for(host: &str, port: u16) -> String {
     if port == 80 { host.to_string() } else { format!("{host}:{port}") }
 }
+
+/// Every name under it is 127.0.0.1, by DNS.
+const OWN_DOMAIN: &str = "dnndev.me";
 
 /// A host name of the user's own - not one under the host name suffix (`IsCustomDomain`).
 pub fn is_custom_domain(host: &str, suffix: &str) -> bool {
@@ -183,8 +203,18 @@ pub fn is_custom_domain(host: &str, suffix: &str) -> bool {
     !host.is_empty() && !lower.ends_with(&format!(".{suffix}")) && lower != suffix
 }
 
-/// The IIS card's hint: the problem, or where the site answers (`UpdateState`). `name` and `host` as typed.
-pub fn iis_hint(name: &str, host: &str, port: &str, problem: Option<&str>, suffix: &str) -> (String, bool) {
+/// What choosing oxiis means, under the choice.
+pub const OXIIS_NOTE: &str = "Experimental: the site runs in a Docker container instead of IIS. It needs Docker Desktop and the oxiis image. Backup, clone and upgrade are only for sites on IIS, and the first page after a start takes about half a minute.";
+
+/// The web server card's hint: the problem, or where the site answers (`UpdateState`). `name` and `host` as typed.
+pub fn iis_hint(
+    name: &str,
+    host: &str,
+    port: &str,
+    problem: Option<&str>,
+    suffix: &str,
+    server: WebServer,
+) -> (String, bool) {
     // An empty host name isn't an error yet - it follows the project's name. A bad port is shown at once.
     let port_value = chosen_port(port);
     let shown = if !host.trim().is_empty() {
@@ -200,6 +230,19 @@ pub fn iis_hint(name: &str, host: &str, port: &str, problem: Option<&str>, suffi
     let host = host.trim();
     let project = if name.is_empty() { "<project>" } else { name };
     let address = alias_for(if host.is_empty() { "<host>" } else { host }, port_value.unwrap_or(80));
+    if server == WebServer::Oxiis {
+        let mut hint = format!(
+            "The site answers at http://{address}. Its container and the Docker volume with its files are both named '{}'.",
+            oxiis_name(project)
+        );
+        // Names under dnndev.me are this PC's by themselves; the hosts file follows IIS's sites only.
+        if is_custom_domain(host, OWN_DOMAIN) {
+            hint.push_str(&format!(
+                " DNN Manager doesn't add this host name to the hosts file for a site on oxiis - add the line \"127.0.0.1 {host}\" yourself."
+            ));
+        }
+        return (hint, false);
+    }
     let mut hint = format!(
         "The IIS website and its app pool are named '{project}'; the site answers at http://{address} - DNN Manager adds the host name to this PC's hosts file, so it opens without internet too."
     );
@@ -239,7 +282,10 @@ pub fn name_error(name: &str, exists: bool, site_elsewhere: Option<&str>) -> Opt
     if exists {
         return Some(format!("A project named '{name}' already exists. Choose another name."));
     }
-    site_elsewhere.map(|other| format!("IIS already has a site named '{name}', serving {other} - choose another name."))
+    site_elsewhere.map(|other| {
+        let server = WebServer::of_folder(Path::new(other)).name();
+        format!("{server} already has a site named '{name}', serving {other} - choose another name.")
+    })
 }
 
 /// What's wrong with the import fields, or None (`ImportProblem`).
@@ -679,6 +725,8 @@ pub struct SetupPage {
 
     importing: bool,
     automatic: bool,
+    /// Where a new site goes; an imported one always goes to IIS ([`Self::server`]).
+    web_server: WebServer,
     // Fields that follow the project's name until they are edited.
     host_edited: bool,
     website_edited: bool,
@@ -766,6 +814,7 @@ impl SetupPage {
             _subscriptions: subscriptions,
             importing: false,
             automatic: true,
+            web_server: WebServer::Iis,
             host_edited: false,
             website_edited: false,
             db_type: DbType::Container,
@@ -825,6 +874,9 @@ impl SetupPage {
     /// IIS's sites as the window has read them - a site added meanwhile may have the host name typed here.
     pub fn set_sites(&mut self, sites: Option<Vec<(String, IisSiteRuntime)>>, cx: &mut Context<Self>) {
         self.sites = sites;
+        if self.web_server == WebServer::Oxiis {
+            self.propose_port(cx);
+        }
         self.update_state(cx);
     }
 
@@ -966,6 +1018,66 @@ impl SetupPage {
         self.db_sql_auth = sql;
         self.db_edited = true;
         self.update_state(cx);
+    }
+
+    /// Where the site goes: an import is always on IIS.
+    fn server(&self) -> WebServer {
+        if self.importing { WebServer::Iis } else { self.web_server }
+    }
+
+    fn choose_server(&mut self, server: WebServer, cx: &mut Context<Self>) {
+        if server == self.web_server {
+            return;
+        }
+        self.web_server = server;
+        self.propose_port(cx);
+        // Its container can't reach LocalDB, which isn't offered then either.
+        if server == WebServer::Oxiis && self.db_type == DbType::LocalDb {
+            self.choose_db_type(DbType::Container, cx);
+        }
+        self.update_state(cx);
+    }
+
+    /// The chosen server's usual port, unless one was typed.
+    fn propose_port(&mut self, cx: &mut Context<Self>) {
+        if self.filled.get(&Field::Port).is_some_and(|own| *own == self.text(Field::Port, cx)) {
+            let port = match self.server() {
+                WebServer::Iis => site_port_of(&self.settings),
+                WebServer::Oxiis => free_oxiis_port(self.sites.as_deref()),
+            };
+            self.set_field(Field::Port, &port.to_string(), cx);
+        }
+    }
+
+    fn start_from(&mut self, importing: bool, cx: &mut Context<Self>) {
+        self.importing = importing;
+        self.propose_port(cx);
+        self.update_state(cx);
+    }
+
+    /// Whether the name is a project's already, or the folder of the site that has it.
+    fn name_use(&self, name: &str) -> (bool, Option<String>) {
+        if validate_project_name(name).is_err() {
+            return (false, None);
+        }
+        let sites = self.sites.as_deref();
+        let folder = match self.server() {
+            WebServer::Iis => self.lookups.project_directory(name),
+            WebServer::Oxiis => oxiis_site_folder(name),
+        };
+        let elsewhere = site_serving_another_folder(sites, name, &folder);
+        let on_oxiis = self.server() == WebServer::Oxiis
+            && elsewhere.is_none()
+            && sites.unwrap_or_default().iter().any(|(n, _)| n.eq_ignore_ascii_case(name));
+        if on_oxiis || self.lookups.project_exists(name) { (true, None) } else { (false, elsewhere) }
+    }
+
+    /// Why the chosen server can't use the database as typed, or None.
+    fn server_database_problem(&self, fields: &DbFields) -> Option<String> {
+        if self.server() == WebServer::Iis {
+            return None;
+        }
+        oxiis_database_problem(fields.db_type == DbType::LocalDb, !fields.sql_login(), fields.server.trim())
     }
 
     fn use_the_settings(&mut self, cx: &mut Context<Self>) {
@@ -1166,13 +1278,7 @@ impl SetupPage {
 
     fn readiness(&self, cx: &App) -> Readiness {
         let name = self.name(cx);
-        let folder = self.lookups.project_directory(&name);
-        let exists = validate_project_name(&name).is_ok() && self.lookups.project_exists(&name);
-        let elsewhere = if validate_project_name(&name).is_ok() && !exists {
-            site_serving_another_folder(self.sites.as_deref(), &name, &folder)
-        } else {
-            None
-        };
+        let (exists, elsewhere) = self.name_use(&name);
         let fields = self.db_fields(cx);
         let account_ok = !self.automatic || self.lookups.account_problems(&self.account(cx)).is_empty();
         Readiness {
@@ -1182,13 +1288,16 @@ impl SetupPage {
                 &self.text(Field::Port, cx),
                 self.sites.as_deref(),
                 &name,
+                self.server(),
             )
             .is_none(),
             importing: self.importing,
             import: import_problem(&self.text(Field::Zip, cx), &self.text(Field::Backup, cx), &|p| p.is_file())
                 .is_none(),
             version: self.version_ready(),
-            database: fields.problem().is_none() && database_free(self.db_type, &self.db_answer, self.automatic),
+            database: fields.problem().is_none()
+                && self.server_database_problem(&fields).is_none()
+                && database_free(self.db_type, &self.db_answer, self.automatic),
             account: account_ok,
         }
     }
@@ -1207,9 +1316,6 @@ impl SetupPage {
 
     fn run(&mut self, cx: &mut Context<Self>) {
         let name = self.name(cx);
-        if validate_project_name(&name).is_err() || self.lookups.project_exists(&name) {
-            return;
-        }
         let ready = self.readiness(cx);
         if !ready.can_run() {
             return;
@@ -1239,6 +1345,7 @@ impl SetupPage {
             version: version.release.map(|r| r.tag_name),
             host_name: Some(host),
             port,
+            web_server: self.web_server,
             install_mode: if self.automatic { InstallMode::Automatic } else { InstallMode::Manual },
             account: self.automatic.then_some(account),
             database: Some(self.db_fields(cx).connection()),
@@ -1277,6 +1384,8 @@ impl SetupPage {
         for field in Field::ALL {
             draft.insert(field.key().to_string(), self.text(field, cx));
         }
+        draft.insert("ServerIis".into(), flag(self.web_server == WebServer::Iis));
+        draft.insert("ServerOxiis".into(), flag(self.web_server == WebServer::Oxiis));
         draft.insert("FromScratch".into(), flag(!self.importing));
         draft.insert("FromZip".into(), flag(self.importing));
         if let Some(project) = self.backup_project.and_then(|i| self.backup_projects.get(i)) {
@@ -1311,6 +1420,11 @@ impl SetupPage {
             self.importing = true;
         } else if let Some(true) = on("FromScratch") {
             self.importing = false;
+        }
+        if on("ServerOxiis") == Some(true) {
+            self.choose_server(WebServer::Oxiis, cx);
+        } else if on("ServerIis") == Some(true) {
+            self.choose_server(WebServer::Iis, cx);
         }
         if let Some(manual) = on("ManualInstall") {
             self.automatic = !manual;
@@ -1557,11 +1671,7 @@ impl Render for SetupPage {
         let automatic = self.automatic;
 
         // The name.
-        let folder = self.lookups.project_directory(&name);
-        let valid = validate_project_name(&name).is_ok();
-        let exists = valid && self.lookups.project_exists(&name);
-        let elsewhere =
-            if valid && !exists { site_serving_another_folder(self.sites.as_deref(), &name, &folder) } else { None };
+        let (exists, elsewhere) = self.name_use(&name);
         // Not while the page is locked: the running create or import has just made this very project, so "already
         // exists" would only alarm - the page opens again, and checks again, when it is done.
         let name_error = match self.locked {
@@ -1569,11 +1679,12 @@ impl Render for SetupPage {
             None => name_error(&name, exists, elsewhere.as_deref()).unwrap_or_default(),
         };
 
-        // IIS.
+        // The web server.
+        let server = self.server();
         let host = self.text(Field::HostName, cx);
         let port = self.text(Field::Port, cx);
-        let problem = iis_problem(&host, &port, self.sites.as_deref(), &name);
-        let (iis_hint, iis_bad) = iis_hint(&name, &host, &port, problem.as_deref(), &suffix);
+        let problem = iis_problem(&host, &port, self.sites.as_deref(), &name, server);
+        let (iis_hint, iis_bad) = iis_hint(&name, &host, &port, problem.as_deref(), &suffix, server);
 
         // Import.
         let zip = self.text(Field::Zip, cx);
@@ -1594,6 +1705,7 @@ impl Render for SetupPage {
         let fields = self.db_fields(cx);
         let (db_error, db_tooltip, db_hint) =
             database_texts(&fields, &self.db_answer, automatic, !name.is_empty(), self.db_edited);
+        let db_error = if fresh { self.server_database_problem(&fields).unwrap_or(db_error) } else { db_error };
 
         let ready = self.readiness(cx);
         let can_run = ready.can_run();
@@ -1630,13 +1742,29 @@ impl Render for SetupPage {
             cx,
         ));
 
-        // IIS - right under the name it follows, for a new site and an imported one alike. Where the site answers in
-        // the tip beside the title; what's wrong with the host name or port in red under the fields.
+        // The web server - right under the name it follows; an imported site goes to IIS, so nothing to choose there.
+        // Where the site answers in the tip beside the title; what's wrong with the host name or port in red under the
+        // fields.
         let iis_tip = (!iis_bad).then(|| ("iis-tip", SharedString::from(iis_hint.clone())));
+        let server_radio = |id: &'static str, s: WebServer, text: &'static str, cx: &mut Context<Self>| {
+            radio(id, server == s, text, cx)
+                .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| page.choose_server(s, cx)))
+        };
+        let server_choice = fresh.then(|| {
+            let choices = div()
+                .w_full()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(20.0))
+                .child(server_radio("server-iis", WebServer::Iis, "IIS", cx))
+                .child(server_radio("server-oxiis", WebServer::Oxiis, "oxiis in Docker (experimental)", cx));
+            stack(4.0).child(choices).when(server == WebServer::Oxiis, |d| d.child(hint(OXIIS_NOTE, cx)))
+        });
         cards = cards.child(card(
-            "IIS",
+            if fresh { "Web server" } else { "IIS" },
             iis_tip,
             stack(4.0)
+                .children(server_choice)
                 .child(two_columns(
                     field("Host name", self.text_field(Field::HostName, window, cx), cx),
                     field("Port", self.text_field(Field::Port, window, cx), cx),
@@ -1653,15 +1781,13 @@ impl Render for SetupPage {
             stack(0.0)
                 .child(radio("from-scratch", !importing, "A new site - download a DNN release", cx).on_click(
                     cx.listener(|page, _: &ClickEvent, _, cx| {
-                        page.importing = false;
-                        page.update_state(cx);
+                        page.start_from(false, cx);
                     }),
                 ))
                 .child(
                     radio("from-zip", importing, "An existing site - import a .zip of its files and its .bacpac", cx)
                         .on_click(cx.listener(|page, _: &ClickEvent, _, cx| {
-                            page.importing = true;
-                            page.update_state(cx);
+                            page.start_from(true, cx);
                         })),
                 ),
             cx,
@@ -1913,7 +2039,9 @@ impl Render for SetupPage {
                     .gap_x(px(20.0))
                     .child(type_radio("db-container", DbType::Container, "Local SQL container (Docker)", cx))
                     .child(type_radio("db-sqlserver", DbType::SqlServer, "SQL Server / SQL Server Express", cx))
-                    .child(type_radio("db-localdb", DbType::LocalDb, "LocalDB file", cx)),
+                    .when(server == WebServer::Iis, |d| {
+                        d.child(type_radio("db-localdb", DbType::LocalDb, "LocalDB file", cx))
+                    }),
             );
             let server_label = if db_type == DbType::LocalDb { "LocalDB instance" } else { "Server" };
             let server = field(server_label, self.text_field(Field::DbServer, window, cx), cx);

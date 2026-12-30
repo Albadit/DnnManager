@@ -17,6 +17,7 @@ use dnnm_application::settings::{Settings, SettingsStore};
 use dnnm_application::state::UnfinishedOperation;
 use dnnm_application::use_cases::app_data::{SecretStore, SignInTask};
 use dnnm_application::use_cases::{SiteAction, control_sites, iis_server};
+use dnnm_application::web_server::{WebServer, needs_iis};
 use dnnm_wiring::app_data::{StandInSystem, SystemSignIn};
 use dnnm_wiring::keep_warm::{
     self, KeepWarmConfig, KeepWarmEvent, KeepWarmService, KeepWarmSettings, KeepWarmSite, KeepWarmStatus,
@@ -425,7 +426,9 @@ impl Store {
                 self.keep_warm.set_iis_state(snapshot.iis_state);
                 self.keep_warm.set_sites(projects.iter().map(|p| KeepWarmSite::from_project(p, None)).collect());
                 if let Some(hosts) = self.hosts.as_mut() {
-                    let sites: Vec<_> = projects.iter().map(|p| p.site.clone()).collect();
+                    // IIS's sites only: those on oxiis are away while Docker is, and their lines would come and go.
+                    let on_iis = |p: &&ProjectState| WebServer::of_folder(&p.directory) == WebServer::Iis;
+                    let sites: Vec<_> = projects.iter().filter(on_iis).map(|p| p.site.clone()).collect();
                     if let Some(notice) = hosts.sync(&sites) {
                         if notice.warning {
                             log::warn!("{}", notice.message);
@@ -908,6 +911,10 @@ impl Store {
         let Some(directory) = self.projects.iter().find(|p| p.name == name).map(|p| p.directory.clone()) else {
             return;
         };
+        if let Err(e) = needs_iis(&directory, "Clear cache") {
+            self.toast(ToastKind::Warning, e, false, cx);
+            return;
+        }
         if self.refuse_if_busy(cx) || self.fixture_refuses(cx) {
             return;
         }
@@ -968,6 +975,10 @@ impl Store {
     /// Keep warm on or off for sites (`ServerStore.ToggleKeepWarm`) - no operation; the row says it at once.
     pub fn set_keep_warm(&mut self, sites: &[String], on: bool, cx: &mut Context<Self>) {
         let minutes = KeepWarmSettings::from_settings(&self.settings).ping_minutes;
+        let not_needed = |site: &String| {
+            self.projects.iter().any(|p| p.name == *site && WebServer::of_folder(&p.directory) == WebServer::Oxiis)
+        };
+        let sites: Vec<&String> = sites.iter().filter(|site| !on || !not_needed(site)).collect();
         for site in sites {
             self.keep_warm.set_enabled(site, on);
             self.keep_warm_status.insert(site.to_lowercase(), self.keep_warm.status_of(site));

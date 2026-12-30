@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local, Utc};
 use dnnm_application::operation::{CANCELLED, CancelToken, Reporter};
+use dnnm_infrastructure::site_folder::file_in;
 use dnnm_infrastructure::web_config::{DatabaseConnection, DatabaseKind, load_site_xml, read_database_connection};
 use regex::Regex;
 use url::Url;
@@ -470,14 +471,24 @@ impl<S: InstallerSql> Installer<S> {
     /// Whether the freshly extracted DNN in `site_directory` can be installed unattended: its installer is there, it
     /// isn't installed yet, and its folder isn't too deep. Checked before anything else is set up.
     pub fn check_package(&self, site_directory: &Path) -> Result<(), String> {
+        self.check_depth(site_directory)?;
+        self.check_contents(site_directory)
+    }
+
+    fn check_depth(&self, site_directory: &Path) -> Result<(), String> {
         let length = site_directory.as_os_str().to_string_lossy().encode_utf16().count();
         if length > MAX_SITE_PATH_LENGTH {
             return Err(format!(
                 "The site's folder is too deep for DNN's installer ({length} characters, at most {MAX_SITE_PATH_LENGTH}) - some of its extensions would fail to install. Use a shorter projects folder (Settings → Projects), e.g. C:\\DNN."
             ));
         }
+        Ok(())
+    }
+
+    /// [`Self::check_package`] without the folder's depth: for a site whose server sees it at another path (oxiis).
+    pub fn check_contents(&self, site_directory: &Path) -> Result<(), String> {
         let install = site_directory.join("Install");
-        if !install.join("Install.aspx").is_file() {
+        if !file_in(&install, "Install.aspx").is_file() {
             return Err(
                 "The package has no Install\\Install.aspx - it isn't a DNN install package, or it was installed before."
                     .into(),
@@ -754,7 +765,7 @@ impl<S: InstallerSql> Installer<S> {
         // DNN deletes its installer pages after an install - in case it didn't, nobody should run them again.
         for page in ["Install.aspx", "InstallWizard.aspx", "UpgradeWizard.aspx"] {
             for file in [page.to_string(), format!("{page}.cs"), format!("{page}.designer.cs")] {
-                try_delete(&site_directory.join("Install").join(file));
+                try_delete(&file_in(&site_directory.join("Install"), &file));
             }
         }
         // Copies of web.config from the install - with the connection string, password included.
@@ -1300,6 +1311,22 @@ mod tests {
         );
         assert_eq!(error_of("<title>Runtime Error</title>"), None);
         assert_eq!(error_of("no title"), None);
+    }
+
+    #[test]
+    fn dnns_installer_pages_are_found_however_they_are_spelled() {
+        let installer = Installer::new(NoSql);
+        let dir = tempfile::tempdir().unwrap();
+        let install = dir.path().join("Install");
+        std::fs::create_dir_all(&install).unwrap();
+        // As DNN's package spells them.
+        for file in ["install.aspx", "InstallWizard.aspx", "InstallWizard.aspx.cs", "UpgradeWizard.aspx"] {
+            std::fs::write(install.join(file), "").unwrap();
+        }
+        std::fs::write(install.join(install_template::SHIPPED_FILE_NAME), "").unwrap();
+        installer.check_contents(dir.path()).unwrap();
+        installer.clean_up(dir.path(), true);
+        assert_eq!(std::fs::read_dir(&install).unwrap().count(), 0, "An installer page is still there.");
     }
 
     #[test]

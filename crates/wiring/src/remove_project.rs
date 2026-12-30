@@ -17,6 +17,7 @@ use dnnm_application::use_cases::remove_project::{
     self as use_case, KeepWarmList, Locker, ProjectFolders, RemoveDatabases, RemoveDeps, SiteDatabase, SiteDatabaseKind,
 };
 pub use dnnm_application::use_cases::remove_project::{RemoveProjectRequest, SiteToRemove};
+use dnnm_application::web_server::WebServer;
 use dnnm_infrastructure::app_db::ProjectTable;
 use dnnm_infrastructure::web_config::{self, DatabaseKind as WebConfigKind};
 use dnnm_keepwarm::records::KeepWarmRecords;
@@ -278,6 +279,17 @@ impl ProjectFolders for SiteFolders {
 /// Deletes `folder` (read-only files too; a link in it is only unlinked), trying again with a growing wait while a
 /// file is still held. Ok(false) when it couldn't; Err only for a cancel.
 fn try_delete_folder(folder: &Path, cancel: &CancelToken) -> Result<bool, String> {
+    // An oxiis site's folder is a whole Docker volume: Docker deletes it.
+    if WebServer::of_folder(folder) == WebServer::Oxiis {
+        return match crate::oxiis::remove_storage(&crate::oxiis::DockerCli, folder, cancel) {
+            Ok(()) => Ok(true),
+            Err(e) if e == CANCELLED => Err(e),
+            Err(e) => {
+                log::warn!("The files of an oxiis site weren't deleted: {e}");
+                Ok(false)
+            }
+        };
+    }
     for attempt in 1.. {
         cancel.check()?;
         match safe_path::delete_tree(folder) {

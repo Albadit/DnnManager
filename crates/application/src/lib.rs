@@ -9,5 +9,6 @@ pub mod settings;
 pub mod source_control;
 pub mod state;
 pub mod use_cases;
+pub mod web_server;
 
 pub use dnnm_domain as domain;

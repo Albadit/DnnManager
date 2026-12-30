@@ -19,15 +19,18 @@ use crate::iis::{IisManager, IisSiteRuntime};
 use crate::operation::{CANCELLED, CancelToken, Operation, Reporter, STEP_LIMIT};
 use crate::records::{InstallMode, ProjectRecord, utc_now_round_trip};
 use crate::use_cases::provisioner;
+use crate::web_server::{WebServer, oxiis_database_problem, oxiis_name};
 
 /// The set-up's stages, by their short names in the Output tab's stage list (`SetupProjectUseCase.Stage`).
 pub mod stage {
     pub const VERSION: &str = "DNN version";
     pub const IIS: &str = "Check IIS";
+    pub const OXIIS: &str = "Check oxiis";
     pub const DATABASE: &str = "Test database";
     pub const FOLDER: &str = "Create project folder";
     pub const DOWNLOAD: &str = "Download DNN";
     pub const SITE: &str = "Create IIS site";
+    pub const OXIIS_SITE: &str = "Create oxiis site";
     pub const CREATE_DATABASE: &str = "Create database";
     pub const CONFIGURE: &str = "Configure DNN";
     pub const INSTALL: &str = "Install DNN";
@@ -153,6 +156,8 @@ pub struct SetupProjectRequest {
     pub host_name: Option<String>,
     /// The port the site answers on; None for the settings' site port.
     pub port: Option<u16>,
+    /// IIS, or oxiis (experimental): the site in a Docker container of its own.
+    pub web_server: WebServer,
     pub install_mode: InstallMode,
     /// The host account and website an automatic install creates.
     pub account: Option<DnnAccount>,
@@ -252,8 +257,18 @@ pub struct SiteAddress {
 /// What the set-up acts on besides IIS - one method per call of the C#'s services. Err is the message to show;
 /// "Cancelled." after a cancel.
 pub trait SetupSystem: Send + Sync {
-    /// The project of that name: its folder in the projects folder (`IProjectRepository.Build`).
-    fn project(&self, name: &str) -> DnnProject;
+    /// The project of that name: its folder in the projects folder (`IProjectRepository.Build`) - on oxiis, in Docker's
+    /// storage.
+    fn project(&self, name: &str, server: WebServer) -> DnnProject;
+    /// Whether an oxiis site can run here: Docker answers and has the image, and nothing listens on `port`.
+    fn check_oxiis(&self, port: u16, cancel: &CancelToken) -> Result<(), String>;
+    /// Whether Docker has a volume for the oxiis site `site` already.
+    fn oxiis_storage_exists(&self, site: &str, cancel: &CancelToken) -> Result<bool, String>;
+    fn create_oxiis_storage(&self, site: &str, cancel: &CancelToken) -> Result<(), String>;
+    /// Deletes the volume with the site's files.
+    fn remove_oxiis_storage(&self, site: &str, cancel: &CancelToken) -> Result<(), String>;
+    /// The SQL Server `server` as an oxiis site's container reaches it: this PC has another name there.
+    fn server_for_oxiis(&self, server: &str) -> String;
     /// Everything wrong with the host account, empty when DNN can install it (`DnnAccountRules.Problems`).
     fn account_problems(&self, account: &DnnAccount) -> Vec<String>;
     /// The release of that version, or the latest (`IDnnReleaseService.GetReleaseAsync`).
@@ -370,6 +385,24 @@ pub fn site_using<'a>(
         .map(|(site, _)| site.to_string())
 }
 
+/// Why a site on `server` can't have `port`, or None: an oxiis site has its port to itself, stopped as well. IIS's
+/// sites share theirs. The site named `replacing` doesn't count.
+pub fn port_problem<'a>(
+    sites: impl IntoIterator<Item = (&'a str, &'a IisSiteRuntime)>,
+    server: WebServer,
+    port: u16,
+    replacing: &str,
+) -> Option<String> {
+    let (other, _) = sites.into_iter().find(|(name, site)| {
+        !name.eq_ignore_ascii_case(replacing)
+            && site.ports().contains(&port)
+            && (server == WebServer::Oxiis || WebServer::of_folder(&site.physical_path) == WebServer::Oxiis)
+    })?;
+    Some(format!(
+        "Port {port} is used by the site '{other}' - a site on oxiis needs a port of its own. Choose another port."
+    ))
+}
+
 /// DNN 10 needs SQL Server 2017 (14) or later; DNN 9 runs on SQL Server 2012 (11) and later.
 pub fn minimum_sql_server_for(release: &DnnRelease) -> i32 {
     let major = release.version.split('.').next().unwrap_or_default().trim_start_matches(['v', 'V']);
@@ -408,7 +441,7 @@ pub fn setup_project(deps: &SetupDeps, request: &SetupProjectRequest, op: &mut O
         _ => deps.options.hostname_for(&request.project_name),
     };
     let port = request.port.unwrap_or(deps.options.site_port);
-    let project = deps.system.project(&request.project_name);
+    let project = deps.system.project(&request.project_name, request.web_server);
     let directory = project.project_directory.clone();
 
     let result = run(deps, request, &project, &host_name, port, automatic, op);
@@ -439,9 +472,20 @@ fn run(
         .clone()
         .unwrap_or_else(|| deps.options.container_connection(&deps.options.database_name_for(&project.name)));
     let chosen_database = request.database.is_some();
+    let on_oxiis = request.web_server == WebServer::Oxiis;
+    if on_oxiis
+        && let Some(problem) = oxiis_database_problem(
+            database.kind == DatabaseKind::LocalDbFile,
+            database.uses_windows_authentication(),
+            &database.server,
+        )
+    {
+        return Err(problem);
+    }
 
-    // A new project gets a folder of its own - one that is there is never set up over.
-    if directory.exists() {
+    // A new project gets a folder of its own - one that is there is never set up over. An oxiis site's is in Docker's
+    // storage: looked for once Docker has answered.
+    if !on_oxiis && directory.exists() {
         return Err(format!(
             "A project named '{}' already exists ({}). Choose another name.",
             request.project_name,
@@ -453,21 +497,24 @@ fn run(
         return Err(taken);
     }
     let length = directory.as_os_str().to_string_lossy().encode_utf16().count();
-    if automatic && length > MAX_SITE_PATH_LENGTH {
+    // On oxiis DNN sees the short path inside the container.
+    if automatic && !on_oxiis && length > MAX_SITE_PATH_LENGTH {
         return Err(format!(
             "The project's folder is too deep for DNN's installer ({length} characters, at most {MAX_SITE_PATH_LENGTH}) - use a shorter projects folder (Settings → Projects)."
         ));
     }
 
+    let (check_stage, site_stage) =
+        if on_oxiis { (stage::OXIIS, stage::OXIIS_SITE) } else { (stage::IIS, stage::SITE) };
     // The stages, up front: the Output tab shows those still to come - and as skipped those it never gets to.
     if automatic {
         op.report.plan(&[
             stage::VERSION,
-            stage::IIS,
+            check_stage,
             stage::DATABASE,
             stage::FOLDER,
             stage::DOWNLOAD,
-            stage::SITE,
+            site_stage,
             stage::CREATE_DATABASE,
             stage::CONFIGURE,
             stage::INSTALL,
@@ -477,11 +524,11 @@ fn run(
     } else {
         op.report.plan(&[
             stage::VERSION,
-            stage::IIS,
+            check_stage,
             stage::DATABASE,
             stage::FOLDER,
             stage::DOWNLOAD,
-            stage::SITE,
+            site_stage,
             stage::CREATE_DATABASE,
             stage::VERIFY,
         ]);
@@ -494,22 +541,29 @@ fn run(
     op.report.success(&format!("Using DNN {} ({})", release.version, release.download_url));
     op.cancel.check()?;
 
-    op.report.step("Checking IIS");
-    let iis_available = iis.is_available();
-    if iis_available {
+    op.report.step(if on_oxiis { "Checking oxiis" } else { "Checking IIS" });
+    let site_server_available = on_oxiis || iis.is_available();
+    if site_server_available {
         // Before anything is downloaded: a second site with the same address wouldn't start, and DNN's installer would
         // talk to the first one. New project says so as it is typed; this is for what changed since.
         let sites = iis.site_runtimes().unwrap_or_default();
         let named = sites.iter().map(|(name, site)| (name.as_str(), site));
         if let Some(other) = site_using(named, host_name, port, Some(&project.name)) {
             return Err(format!(
-                "{url} is already the address of the IIS site '{other}' - choose another host name or port."
+                "{url} is already the address of the site '{other}' - choose another host name or port."
             ));
         }
-        // What the user decided about missing features is said in the Output; only a cancel ends the set-up here.
-        if let Err(e) = system.ensure_iis_features(op)
+        let named = sites.iter().map(|(name, site)| (name.as_str(), site));
+        if let Some(problem) = port_problem(named, request.web_server, port, &project.name) {
+            return Err(problem);
+        }
+        if on_oxiis {
+            system.check_oxiis(port, &op.cancel)?;
+            op.report.success("Docker is running and has the oxiis image. oxiis is experimental.");
+        } else if let Err(e) = system.ensure_iis_features(op)
             && e == CANCELLED
         {
+            // What the user decided about missing features is said in the Output; only a cancel ends the set-up here.
             return Err(e);
         }
     } else if automatic {
@@ -542,7 +596,21 @@ fn run(
 
     op.report.step("Creating project directory");
     // A cancel takes the new project away again - its folder goes last, once nothing uses it any more.
-    op.undo.delete_folder_on_undo(directory);
+    if on_oxiis {
+        if system.oxiis_storage_exists(&project.name, &op.cancel)? {
+            return Err(format!(
+                "Docker already has the volume {} from an earlier site. Choose another name, or delete that volume in Docker Desktop.",
+                oxiis_name(&project.name)
+            ));
+        }
+        let (undo_system, undo_name) = (Arc::clone(system), project.name.clone());
+        op.undo.add(format!("Delete the Docker volume {}", oxiis_name(&project.name)), STEP_LIMIT, move |cancel| {
+            undo_system.remove_oxiis_storage(&undo_name, cancel)
+        });
+        system.create_oxiis_storage(&project.name, &op.cancel)?;
+    } else {
+        op.undo.delete_folder_on_undo(directory);
+    }
     std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
     op.report.success(&format!("Project directory ready: {}", directory.display()));
     op.cancel.check()?;
@@ -564,10 +632,11 @@ fn run(
     }
     op.cancel.check()?;
 
-    op.report.step("Creating IIS application pool and website");
+    let what = if on_oxiis { "oxiis container" } else { "IIS application pool and website" };
+    op.report.step(&format!("Creating {what}"));
     let mut site_created = false;
-    if iis_available {
-        op.report.info(&format!("Creating IIS application pool and website '{}' for {url}…", project.name));
+    if site_server_available {
+        op.report.info(&format!("Creating {what} '{}' for {url}…", project.name));
         site_created = provisioner::try_create_site(iis, &project.name, directory, host_name, port, op);
         if site_created
             && database.kind == DatabaseKind::LocalDbFile
@@ -579,7 +648,7 @@ fn run(
         op.report.info("Skipped - IIS not available.");
     }
     if automatic && !site_created {
-        return Err("The IIS website couldn't be created, so DNN can't be installed - see the messages above.".into());
+        return Err("The website couldn't be created, so DNN can't be installed - see the messages above.".into());
     }
     op.cancel.check()?;
 
@@ -597,6 +666,10 @@ fn run(
     op.cancel.check()?;
 
     if !automatic {
+        // The wizard runs in the site: it is told the server as the site reaches it.
+        if on_oxiis {
+            database.server = system.server_for_oxiis(&database.server);
+        }
         return finish_manual(deps, project, &release, &database, database_reachable, site_created, &url, op);
     }
 
@@ -876,6 +949,8 @@ pub const DRAFT_FIELDS: &[&str] = &[
     "NameBox",
     "HostNameBox",
     "PortBox",
+    "ServerIis",
+    "ServerOxiis",
     "FromScratch",
     "FromZip",
     "BackupProjectCombo",

@@ -23,6 +23,7 @@ pub mod hosting;
 pub mod machine;
 pub mod monitor;
 pub mod open_with;
+pub mod oxiis;
 pub mod prerequisites;
 pub mod remove_project;
 pub mod rename_project;

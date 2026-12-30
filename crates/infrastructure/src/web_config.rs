@@ -79,13 +79,25 @@ pub fn parse_connection_string(text: &str) -> Option<DatabaseConnection> {
     }
     Some(DatabaseConnection {
         kind: DatabaseKind::SqlServer,
-        server,
+        server: as_this_pc(&server),
         database,
         windows_authentication: integrated,
         user: if integrated { String::new() } else { user },
         password: if integrated { String::new() } else { password },
     })
 }
+
+/// `host.docker.internal` - what a container, such as an oxiis site's, calls the PC it runs on - as this PC calls
+/// itself: Windows' own answer for that name is its network address, where the SQL container doesn't listen.
+fn as_this_pc(server: &str) -> String {
+    match server.trim().split_once(',') {
+        Some((host, port)) if host.trim().eq_ignore_ascii_case(DOCKER_HOST) => format!("127.0.0.1,{}", port.trim()),
+        _ => server.to_string(),
+    }
+}
+
+/// The PC, as its Docker containers call it.
+pub const DOCKER_HOST: &str = "host.docker.internal";
 
 /// `key=value;key='va;lue';key="x"` → pairs, the keys as written; None for a string that doesn't parse (an unclosed
 /// quote).
@@ -300,6 +312,8 @@ mod tests {
     #[test]
     fn rejects_unreadable_connection_strings() {
         assert!(parse_connection_string("Database=x").is_none(), "no server");
+        let container = parse_connection_string("Server=host.docker.internal,1433;Database=x;uid=a;pwd=b").unwrap();
+        assert_eq!(container.server, "127.0.0.1,1433", "the PC as a container calls it is this PC");
         assert!(parse_connection_string("Server='unclosed").is_none());
     }
 

@@ -22,6 +22,7 @@ use dnnm_application::use_cases::upgrade_dnn::{
     self as use_case, BeforeNotes, Diagnosis, DnnNumber, Finding, PlanStep, Severity, SiteAddress, SiteDatabase,
     StepMethod, StepRestore, UpgradeDnnDeps, UpgradeDnnRequest, UpgradePlan, UpgradeSystem,
 };
+use dnnm_application::web_server::needs_iis;
 use dnnm_dnn::install::DnnSiteAddress;
 use dnnm_dnn::installer::{DbVersion, HostPasswordOutcome, Installer, InstallerSql, VersionOrder};
 use dnnm_dnn::packages::{PackageInstaller, PackageOptions};
@@ -124,6 +125,7 @@ pub fn plan_upgrade(
 
 /// The upgrade, run as an operation titled [`texts::operation_title`].
 pub fn upgrade_dnn(services: &Services, request: UpgradeDnnRequest, op: &mut Operation) -> Result<(), String> {
+    needs_iis(&request.directory, "Upgrade DNN")?;
     use_case::upgrade_dnn(&deps(services), &request, op)
 }
 

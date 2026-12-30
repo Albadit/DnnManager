@@ -8,6 +8,7 @@ use dnnm_application::operation::{CANCELLED, CancelToken, Operation};
 use dnnm_application::settings::Settings;
 use dnnm_application::use_cases::change_host_password::{self as use_case, HostPasswordRequest};
 use dnnm_application::use_cases::database_connection::{DatabaseConnection, DatabaseKind};
+use dnnm_application::web_server::needs_iis;
 use dnnm_dnn::installer::{DbVersion, HostPasswordOutcome, Installer, InstallerSql, PasswordHasher, VersionOrder};
 use dnnm_infrastructure::web_config;
 use dnnm_sql::client::{Conn, SqlError, block_on};
@@ -36,6 +37,7 @@ pub fn change_host_password(
     request: HostPasswordRequest,
     op: &mut Operation,
 ) -> Result<(), String> {
+    needs_iis(&request.directory, "Change host password")?;
     let dnn = DnnHostPassword { settings: services.settings.clone() };
     use_case::change_host_password(services.iis.as_ref(), &dnn, &request, op)
 }

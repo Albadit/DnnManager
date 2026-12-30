@@ -30,6 +30,7 @@ use dnnm_application::use_cases::remove_project::{RemoveProjectRequest, SiteToRe
 use dnnm_application::use_cases::rename_project::RenameProjectRequest;
 use dnnm_application::use_cases::setup_project::{DatabaseConnection, DatabaseKind, DnnAccount, SetupProjectRequest};
 use dnnm_application::use_cases::upgrade_dnn::UpgradeDnnRequest;
+use dnnm_application::web_server::WebServer;
 use dnnm_infrastructure::dnn_install::dnn_version;
 use dnnm_wiring::app_data::StandInSystem;
 use dnnm_wiring::backups::{BackupKind, backups_root, list_backups, now};
@@ -204,6 +205,7 @@ impl Pc {
             version: Some(version.into()),
             host_name: None,
             port: None,
+            web_server: WebServer::Iis,
             install_mode: InstallMode::Automatic,
             account: Some(DnnAccount {
                 user_name: "host".into(),

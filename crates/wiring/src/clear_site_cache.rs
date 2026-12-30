@@ -21,6 +21,7 @@ pub const CLEAR_CACHE_TOOLTIP_OTHER: &str = "Recycles the app pool, which emptie
 pub const CLEARING_CACHE: &str = "Clearing cache…";
 
 pub use dnnm_application::use_cases::clear_site_cache::is_dnn;
+use dnnm_application::web_server::needs_iis;
 
 /// The operation's title.
 pub fn clear_cache_title(site: &str) -> String {
@@ -34,6 +35,7 @@ pub fn cache_cleared_toast(site: &str) -> String {
 
 /// Clears the site's cache, asking first.
 pub fn clear_site_cache(services: &Services, request: ClearSiteCacheRequest, op: &mut Operation) -> Result<(), String> {
+    needs_iis(&request.directory, "Clear cache")?;
     use_case::clear_site_cache(services.iis.as_ref(), &SafeFiles, &request, op)
 }
 

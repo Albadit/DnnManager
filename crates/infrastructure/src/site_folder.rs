@@ -1,17 +1,35 @@
 //! What a site's folder tells about it: the DNN version and the database (`ServerStateMonitor.ReadFolder`), and its
 //! size. The problems are worded as the WPF app words them.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use dnnm_application::project::ProjectState;
+use dnnm_application::web_server::WebServer;
 
 use crate::web_config::{DatabaseKind, is_inside, is_local_db, read_database_connection};
 use crate::{dnn_install, web_config};
 
+/// The file `name` in `folder`, however it is spelled there: DNN's package says `install.aspx` where IIS and DNN say
+/// `Install.aspx`, and Docker's storage, which has the files of a site on oxiis, tells the two apart.
+pub fn file_in(folder: &Path, name: &str) -> PathBuf {
+    let exact = folder.join(name);
+    if exact.exists() {
+        return exact;
+    }
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    entries
+        .filter(|e| e.file_name().to_str().is_some_and(|n| n.eq_ignore_ascii_case(name)))
+        .map(|e| e.path())
+        .next()
+        .unwrap_or(exact)
+}
+
 /// Fills in what the folder says - DNN version, database, whether it is a DNN Manager project.
 pub fn read_folder(project: &mut ProjectState, projects_folder: &Path) {
     let directory = project.directory.clone();
-    project.in_projects_folder = !projects_folder.as_os_str().is_empty() && is_inside(&directory, projects_folder);
+    // An oxiis site's files are in Docker's storage, where only DNN Manager puts them: a project too.
+    project.in_projects_folder = WebServer::of_folder(&directory) == WebServer::Oxiis
+        || !projects_folder.as_os_str().is_empty() && is_inside(&directory, projects_folder);
     project.dnn_version = None;
     project.database_name = None;
     project.database_server = None;
@@ -118,6 +136,18 @@ mod tests {
         read_folder(&mut p, base.path());
         assert!(p.in_projects_folder);
         assert_eq!(p.database_problem.as_deref(), Some("the site's folder has no web.config"));
+    }
+
+    #[test]
+    fn a_site_on_oxiis_is_a_project_wherever_the_projects_folder_is() {
+        // Any other volume isn't.
+        let folder = dnnm_application::web_server::oxiis_site_folder("zz-dnnm-no-such-site");
+        let mut p = project(&folder);
+        read_folder(&mut p, Path::new(""));
+        assert!(p.in_projects_folder);
+        let mut p = project(folder.parent().unwrap());
+        read_folder(&mut p, Path::new(""));
+        assert!(!p.in_projects_folder);
     }
 
     #[test]

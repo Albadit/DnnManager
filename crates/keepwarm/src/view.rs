@@ -2,6 +2,9 @@
 
 use std::time::Duration;
 
+use dnnm_application::project::ProjectState;
+use dnnm_application::web_server::WebServer;
+
 use crate::model::{KeepWarmState, KeepWarmStatus};
 use crate::plan::KeepWarmPlan;
 use crate::rules;
@@ -46,19 +49,27 @@ pub fn tip(on: bool) -> &'static str {
     }
 }
 
-/// Why keep warm can't be switched on; None when it can, or is on. `has_url`: the site has a web binding.
-pub fn unavailable(on: bool, has_url: bool) -> Option<&'static str> {
-    if on || has_url { None } else { Some("The site has no http or https binding to request") }
+/// Why keep warm can't be switched on for `project`; None when it can, or is on.
+pub fn unavailable(on: bool, project: &ProjectState) -> Option<&'static str> {
+    if on {
+        None
+    } else if WebServer::of_folder(&project.directory) == WebServer::Oxiis {
+        Some("Not needed - a site on oxiis isn't shut down for being idle")
+    } else if project.site_url.is_empty() {
+        Some("The site has no http or https binding to request")
+    } else {
+        None
+    }
 }
 
 /// A site with an address can be kept warm; one that is kept warm can always be switched off.
-pub fn can_toggle(on: bool, has_url: bool) -> bool {
-    on || has_url
+pub fn can_toggle(on: bool, project: &ProjectState) -> bool {
+    unavailable(on, project).is_none()
 }
 
 /// The row menu item's tooltip: how it is going while on, why it can't be while off.
-pub fn menu_tooltip(status: &KeepWarmStatus, has_url: bool) -> Option<String> {
-    if status.is_on() { Some(status.text.clone()) } else { unavailable(false, has_url).map(str::to_string) }
+pub fn menu_tooltip(status: &KeepWarmStatus, project: &ProjectState) -> Option<String> {
+    if status.is_on() { Some(status.text.clone()) } else { unavailable(false, project).map(str::to_string) }
 }
 
 /// The expanded row's fact.
@@ -218,6 +229,7 @@ mod tests {
     use crate::plan::tests::site;
     use crate::settings::KeepWarmSettings;
     use dnnm_application::iis::IisBinding;
+    use dnnm_application::web_server::oxiis_site_folder;
 
     #[test]
     fn looks_and_texts_follow_the_state() {
@@ -229,8 +241,13 @@ mod tests {
         assert!(flame(KeepWarmLook::Problem).dot);
         assert_eq!(flame(KeepWarmLook::Paused).brush, FlameBrush::TextMuted);
         assert_eq!(action(true), "Stop keeping warm");
-        assert_eq!(unavailable(false, false), Some("The site has no http or https binding to request"));
-        assert!(!can_toggle(false, false) && can_toggle(true, false));
+        let mut project = ProjectState::from_folder("shop".into(), r"C:\DNN\shop".into());
+        assert_eq!(unavailable(false, &project), Some("The site has no http or https binding to request"));
+        assert!(!can_toggle(false, &project) && can_toggle(true, &project));
+        project.site_url = "http://shop.dnndev.me".into();
+        assert!(can_toggle(false, &project));
+        project.directory = oxiis_site_folder("shop");
+        assert!(unavailable(false, &project).unwrap().contains("oxiis") && can_toggle(true, &project));
         assert!(switched_on_log("shop", 5).contains("at least every 5 minutes (sooner"));
         assert!(flame_svg(FLAME_FILLED, "#FF8A3D").contains("fill-rule=\"evenodd\""));
     }

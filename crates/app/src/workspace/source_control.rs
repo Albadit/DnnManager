@@ -10,6 +10,7 @@ use gpui::{AppContext, Context, Entity, Window};
 use dnnm_application::operation::{CancelToken, Outcome};
 use dnnm_application::source_control::model::{Entry, Environment, HistoryLine};
 use dnnm_application::source_control::sync::BothCopies;
+use dnnm_application::web_server::WebServer;
 use dnnm_dialogs::source_control_environment::{EnvironmentDialog, EnvironmentEdit};
 use dnnm_dialogs::source_control_page::{
     SourceControlBackend, SourceControlEvent, SourceControlPage, SourceControlSide, Status,
@@ -144,7 +145,8 @@ impl Workspace {
         side
     }
 
-    /// The projects the page offers: every DNN site the store knows, with its folder.
+    /// The projects the page offers: every DNN site on IIS the store knows, with its folder (Windows can't watch an
+    /// oxiis site's, in Docker's storage).
     pub(super) fn sync_source_control_projects(&mut self, cx: &mut Context<Self>) {
         let Some(page) = self.source_control.clone() else { return };
         let mut projects: Vec<(String, PathBuf)> = self
@@ -153,6 +155,7 @@ impl Workspace {
             .projects
             .iter()
             .filter(|p| p.dnn_version.is_some() && !p.directory.as_os_str().is_empty())
+            .filter(|p| WebServer::of_folder(&p.directory) == WebServer::Iis)
             .map(|p| (p.name.clone(), p.directory.clone()))
             .collect();
         projects.sort_by_key(|(n, _)| n.to_lowercase());

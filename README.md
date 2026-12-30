@@ -22,6 +22,9 @@ Gatekeeper ask before the first start (on macOS: **System Settings → Privacy &
 calls the app "damaged" (releases before 2.0.0-rc3), run `xattr -dr com.apple.quarantine "/Applications/DNN Manager.app"`
 once - see the [user guide](.docs/user-guide.md#install).
 
+**Experimental**: a new site can also run on oxiis in Docker instead of IIS - see the
+[user guide](.docs/user-guide.md#sites-on-oxiis-experimental).
+
 **IIS is Windows only**, so managing websites needs Windows. On macOS and Linux DNN Manager opens and says IIS
 isn't available there - see the [user guide](.docs/user-guide.md#on-macos-and-linux).
 

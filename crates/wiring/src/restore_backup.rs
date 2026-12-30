@@ -10,6 +10,7 @@ use dnnm_application::use_cases::database_connection::DatabaseKind;
 use dnnm_application::use_cases::restore_backup::{
     self as use_case, ExtractError, RestoreBackupDeps, RestoreBackupRequest, RestoreSite, RestoreTarget, SIGN_IN_WHY,
 };
+use dnnm_application::web_server::needs_iis;
 use dnnm_infrastructure::app_db::ProjectTable;
 use dnnm_system::files::{backup_filter, copier, file_locks, safe_path, safe_zip};
 
@@ -49,6 +50,7 @@ pub fn restore_backup_request(
     request: RestoreBackupRequest,
     op: &mut Operation,
 ) -> Result<(), String> {
+    needs_iis(&request.directory, "Restore backup")?;
     let sql = SqlSettings::new(services);
     let site = SiteFolder(SqlSettings::new(services));
     let deps = RestoreBackupDeps {

@@ -4,6 +4,7 @@
 use dnnm_application::iis::IisPoolSettings;
 use dnnm_application::operation::Operation;
 use dnnm_application::use_cases::edit_app_pool::{self as use_case, EditAppPoolRequest};
+use dnnm_application::web_server::needs_iis;
 
 use crate::Services;
 
@@ -38,6 +39,7 @@ pub fn current_pool(services: &Services, site: &str) -> Result<(String, IisPoolS
 
 /// Runs Edit app pool.
 pub fn edit_app_pool(services: &Services, request: EditAppPoolRequest, op: &mut Operation) -> Result<(), String> {
+    needs_iis(&request.directory, "Edit app pool")?;
     use_case::edit_app_pool(&services.iis, &request, op)
 }
 

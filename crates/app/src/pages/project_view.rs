@@ -8,6 +8,7 @@ use gpui::{ClickEvent, Context, Entity, EventEmitter, FontWeight, Hsla, SharedSt
 
 use dnnm_application::project::{SiteRunState, view};
 use dnnm_application::use_cases::SiteAction;
+use dnnm_application::web_server::iis_only_reason;
 use dnnm_wiring::details::{self, DetectedIssue, Health, ProjectSnapshot, Section, TabKind};
 
 use crate::store::{Store, ToastKind};
@@ -476,7 +477,7 @@ impl Render for ProjectView {
                     can_edit,
                     cx,
                 )
-                .tip(action.tooltip())
+                .tip(iis_only_reason(&p.directory).unwrap_or(action.tooltip()))
                 .when(can_edit, |b| {
                     b.on_click(
                         cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(ProjectViewAction(action, name.clone()))),

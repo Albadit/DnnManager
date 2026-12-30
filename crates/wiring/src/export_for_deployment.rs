@@ -15,6 +15,7 @@ use dnnm_application::use_cases::backups::{Stamp, is_inside};
 use dnnm_application::use_cases::export_for_deployment::{
     self as use_case, DeployWebConfig, ExportForDeploymentDeps, ExportForDeploymentRequest, PreparedWebConfig,
 };
+use dnnm_application::web_server::needs_iis;
 use dnnm_infrastructure::web_config::load_site_xml;
 
 use crate::Services;
@@ -39,6 +40,7 @@ pub fn export_for_deployment(
     request: ExportForDeploymentRequest,
     op: &mut Operation,
 ) -> Result<(), String> {
+    needs_iis(&request.project_directory, "Export")?;
     let temp_folder = dnnm_system::files::private_temp::path().map_err(|e| e.to_string())?;
     let bacpacs = SqlPackage(SqlSettings::new(services));
     // This PC's addresses of the site - left out of the package's portal aliases.

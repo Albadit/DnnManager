@@ -14,6 +14,7 @@ use gpui::{
 use dnnm_application::iis::IisServerState;
 use dnnm_application::project::{NONE, ProjectState, SiteRunState, view};
 use dnnm_application::use_cases::SiteAction;
+use dnnm_application::web_server::iis_only_reason;
 use dnnm_wiring::desktop as shell;
 
 use super::columns::{Column, SortBy, compare};
@@ -509,6 +510,8 @@ impl ProjectsPage {
         let status = store.keep_warm_status(name);
         let state = view::run_state(&p.site);
         let weak = cx.entity().downgrade();
+        // What an experimental oxiis site can't do yet is off, with the reason.
+        let iis_only = iis_only_reason(&p.directory);
         let mut items = Vec::new();
         let control = |action: SiteAction| {
             let (weak, name) = (weak.clone(), name.to_string());
@@ -540,12 +543,8 @@ impl ProjectsPage {
                         this.store.update(cx, |s, cx| s.set_keep_warm(&[name], !on, cx));
                     });
                 })
-                .enabled(dnnm_wiring::keep_warm::view::can_toggle(on, has_url))
-                .tooltip(if on {
-                    Some(status.text.to_string())
-                } else {
-                    dnnm_wiring::keep_warm::view::unavailable(on, has_url).map(str::to_string)
-                }),
+                .enabled(dnnm_wiring::keep_warm::view::can_toggle(on, &p))
+                .tooltip(dnnm_wiring::keep_warm::view::menu_tooltip(&status, &p)),
             );
         }
         items.push(MenuItem::Separator);
@@ -603,8 +602,8 @@ impl ProjectsPage {
                     let name = name.clone();
                     let _ = weak.update(cx, |this, cx| this.store.update(cx, |s, cx| s.clear_cache(name, cx)));
                 })
-                .enabled(idle)
-                .tooltip(Some(tip)),
+                .enabled(idle && iis_only.is_none())
+                .tooltip(Some(iis_only.unwrap_or(tip))),
             );
         }
         {
@@ -621,7 +620,7 @@ impl ProjectsPage {
         let can_edit = dnnm_wiring::rename_project::can_edit(busy, &p.directory);
         let edit = |action: ProjectAction| {
             let (weak, name) = (weak.clone(), name.to_string());
-            let tip = action.tooltip();
+            let tip = iis_only.unwrap_or(action.tooltip());
             MenuItem::new(action.label(), move |_, cx| {
                 let name = name.clone();
                 let _ = weak.update(cx, |_, cx| cx.emit(ProjectsEvent::Action(action, name)));
@@ -635,7 +634,8 @@ impl ProjectsPage {
                 let (run, name) = (run.clone(), name.clone());
                 let _ = weak.update(cx, |_, cx| cx.emit(ProjectsEvent::Run(run, name)));
             })
-            .enabled(enabled)
+            .enabled(enabled && iis_only.is_none())
+            .tooltip(iis_only)
         };
         items.push(edit(ProjectAction::Rename));
         items.push(edit(ProjectAction::Clone));
@@ -665,7 +665,8 @@ impl ProjectsPage {
         // Restore backup ▸: the complete backups, newest first - read off the UI thread, "Reading…" until then.
         items.push(
             MenuItem::submenu(texts::RESTORE_BACKUP, vec![MenuItem::note(texts::READING)])
-                .enabled(p.directory.is_dir()),
+                .enabled(iis_only.is_none() && p.directory.is_dir())
+                .tooltip(iis_only),
         );
         let restore_index = items.len() - 1;
         {
@@ -793,7 +794,7 @@ impl ProjectsPage {
                     store.settings.base_directory()
                 )
             }
-            _ if store.iis_state == IisServerState::NotInstalled => {
+            _ if store.iis_state == IisServerState::NotInstalled && store.projects.is_empty() => {
                 "IIS isn't installed - enable its Windows features in Settings → IIS.".into()
             }
             _ if store.projects.is_empty() => {
@@ -953,7 +954,7 @@ impl Render for ProjectsPage {
                     let names = bulk_names.clone();
                     let store = self.store.read(cx);
                     let all_warm = names.iter().all(|n| store.keep_warm_status(n).is_on());
-                    let with_url = checked_rows.iter().any(|p| !p.site_url.is_empty());
+                    let can_warm = checked_rows.iter().any(|p| dnnm_wiring::keep_warm::view::can_toggle(false, p));
                     div()
                         .id("bulk-keepwarm")
                         .flex()
@@ -962,8 +963,8 @@ impl Render for ProjectsPage {
                         .w(px(34.0))
                         .h(px(26.0))
                         .rounded(px(3.0))
-                        .when(all_warm || with_url, |d| d.cursor_pointer().hover(move |s| s.bg(c.hover_bg)))
-                        .when(all_warm || with_url, |d| ui::focusable_bare(d, cx))
+                        .when(all_warm || can_warm, |d| d.cursor_pointer().hover(move |s| s.bg(c.hover_bg)))
+                        .when(all_warm || can_warm, |d| ui::focusable_bare(d, cx))
                         .tip(dnnm_wiring::keep_warm::view::bulk_tooltip(all_warm))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             let names = names.clone();
@@ -1647,9 +1648,8 @@ impl ProjectsPage {
                     .child({
                         let status = self.store.read(cx).keep_warm_status(&name);
                         let on = status.is_on();
-                        let has_url = !p.site_url.is_empty();
-                        let can = dnnm_wiring::keep_warm::view::can_toggle(on, has_url);
-                        let tip = dnnm_wiring::keep_warm::view::unavailable(on, has_url)
+                        let can = dnnm_wiring::keep_warm::view::can_toggle(on, p);
+                        let tip = dnnm_wiring::keep_warm::view::unavailable(on, p)
                             .map(str::to_string)
                             .unwrap_or_else(|| format!("{}\n{}", dnnm_wiring::keep_warm::view::tip(on), status.text));
                         let site = name.clone();

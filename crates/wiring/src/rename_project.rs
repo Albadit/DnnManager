@@ -13,6 +13,7 @@ use dnnm_application::use_cases::database_connection::{DatabaseConnection, Datab
 use dnnm_application::use_cases::rename_project::{
     self as use_case, KeepWarmTable, ProjectFolders, RenameDeps, RenameDialogFacts, RenameProjectRequest, SiteDatabases,
 };
+use dnnm_application::web_server::{WebServer, needs_iis};
 use dnnm_infrastructure::app_db::ProjectTable;
 use dnnm_keepwarm::KeepWarmRecords;
 use dnnm_sql::connection_strings;
@@ -43,10 +44,10 @@ pub fn done_toast(name: &str, new_name: &str) -> String {
     format!("'{name}' is '{new_name}' now.")
 }
 
-/// `ProjectEdits.CanEdit`: not while another operation runs, and only for a site whose folder is there - for Rename,
+/// `ProjectEdits.CanEdit`: not while another operation runs, and only for a site on IIS whose folder is there - for Rename,
 /// Edit host names and Edit app pool alike. Reads the disk: call it where a folder check is fine (a menu opening).
 pub fn can_edit(busy: bool, folder: &Path) -> bool {
-    !busy && folder.is_dir()
+    !busy && WebServer::of_folder(folder) == WebServer::Iis && folder.is_dir()
 }
 
 /// The host name suffix of Settings → Projects (`AppOptions.HostnameSuffix`).
@@ -64,6 +65,7 @@ pub fn dialog_facts(services: &Services, name: &str, directory: &Path, bindings:
 
 /// Runs Rename project.
 pub fn rename_project(services: &Services, request: RenameProjectRequest, op: &mut Operation) -> Result<(), String> {
+    needs_iis(&request.directory, "Rename")?;
     let deps = RenameDeps {
         iis: services.iis.clone(),
         folders: Arc::new(FileProjectFolders { base: PathBuf::from(services.settings.base_directory()) }),
@@ -233,5 +235,6 @@ mod tests {
         assert_eq!(done_toast("shop", "store"), "'shop' is 'store' now.");
         assert!(!can_edit(true, Path::new(".")));
         assert!(can_edit(false, &std::env::temp_dir()));
+        assert!(!can_edit(false, &dnnm_application::web_server::oxiis_site_folder("shop")), "IIS only");
     }
 }
